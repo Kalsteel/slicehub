@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="16 13 76 76">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1A2A34"/><stop offset="1" stop-color="#070B0F"/></linearGradient>
+    <clipPath id="hx"><path d="M54,36 L73.05,47 L73.05,69 L54,80 L34.95,69 L34.95,47 Z"/></clipPath>
+    <clipPath id="sq"><rect x="16" y="13" width="76" height="76" rx="17"/></clipPath>
+  </defs>
+  <g clip-path="url(#sq)">
+    <rect x="16" y="13" width="76" height="76" fill="url(#bg)"/>
+    <g clip-path="url(#hx)">
+      <rect x="30" y="36" width="48" height="6.33" fill="#8DFDE8"/><rect x="30" y="43.53" width="48" height="6.33" fill="#55F4D4"/>
+      <rect x="30" y="51.07" width="48" height="6.33" fill="#2FE2BF"/><rect x="30" y="58.6" width="48" height="6.33" fill="#1BC6A3"/>
+      <rect x="30" y="66.13" width="48" height="6.33" fill="#14A98B"/><rect x="30" y="73.67" width="48" height="6.4" fill="#0E8B73"/>
+    </g>
+    <path d="M48.2,20.5 h11.6 a1.4,1.4 0 0 1 1.4,1.4 v3.2 a1.4,1.4 0 0 1 -1.4,1.4 h-11.6 a1.4,1.4 0 0 1 -1.4,-1.4 v-3.2 a1.4,1.4 0 0 1 1.4,-1.4 Z" fill="#FFB347"/>
+    <path d="M50.6,26.5 h6.8 l-2.2,4.2 h-2.4 Z" fill="#FF8A3D"/>
+    <circle cx="54" cy="33" r="1.25" fill="#FFD27A"/>
+  </g>
+</svg>
