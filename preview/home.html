@@ -1,0 +1,18 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="background:#07090c">
+<script>
+window.App={getState:function(){return JSON.stringify({
+sites:[{key:'makerworld',name:'MakerWorld',note:'Bambu Lab · log in to download',color:'#2fd36b',color2:'#00873a'},
+{key:'printables',name:'Printables',note:'Prusa · free models',color:'#ff8a4c',color2:'#e2481c'},
+{key:'thingiverse',name:'Thingiverse',note:'Free · no login needed',color:'#4aa3ff',color2:'#1764d8'},
+{key:'cults3d',name:'Cults3D',note:'Free & paid',color:'#a77bff',color2:'#6a35e0'}],
+models:[{name:'3DBenchy.stl',ext:'stl',size:'11.3 MB',when:'5 min ago'},{name:'Phone stand v2.3mf',ext:'3mf',size:'2.1 MB',when:'Yesterday'},{name:'Cable clip.obj',ext:'obj',size:'640 KB',when:'Nov 24'}],
+accounts:[{key:'makerworld',name:'MakerWorld',signedIn:true,color:'#2fd36b',color2:'#00873a'},{key:'printables',name:'Printables',signedIn:false,color:'#ff8a4c',color2:'#e2481c'},{key:'thingiverse',name:'Thingiverse',signedIn:false,color:'#4aa3ff',color2:'#1764d8'}]})},
+searchAll:function(q){console.log('searchAll',q)},openSite:function(){},openSlicer:function(){},pickFile:function(){},pasteLink:function(){},openModel:function(){},modelMenu:function(){},signIn:function(){},clearSignIns:function(){}};
+var base='https://raw.githack.com/Kalsteel/slicehub/main/overlay/assets/hub/';
+Promise.all([fetch(base+'home.html').then(r=>r.text()),fetch(base+'ui.css').then(r=>r.text())]).then(function(p){
+  var h=p[0].replace('<link rel="stylesheet" href="ui.css">','<style>'+p[1]+'</style>');
+  h=h.replace('<body>','<body><script>window.App=parent.App;<\/script>');
+  var f=document.createElement('iframe');f.style.cssText='border:0;width:100%;height:100vh;display:block';document.body.style.margin='0';document.body.appendChild(f);
+  f.contentDocument.open();f.contentDocument.write(h);f.contentDocument.close();window.F=f;
+});
+</script></body></html>

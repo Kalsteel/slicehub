@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<link rel="stylesheet" href="ui.css">
+</head>
+<body>
+<main id="app">
+
+  <!-- HOME -->
+  <section class="tab" id="tab-home">
+    <header class="hero">
+      <div class="brand">
+        <svg class="mark" viewBox="0 0 48 48" aria-hidden="true">
+          <defs><clipPath id="hx"><path d="M24 9l14 8v16l-14 8-14-8V17z"/></clipPath></defs>
+          <rect width="48" height="48" rx="13" fill="#111a22"/>
+          <g clip-path="url(#hx)">
+            <rect x="8" y="9" width="32" height="4.6" fill="#8dfde8"/><rect x="8" y="14.6" width="32" height="4.6" fill="#55f4d4"/>
+            <rect x="8" y="20.2" width="32" height="4.6" fill="#2fe2bf"/><rect x="8" y="25.8" width="32" height="4.6" fill="#1bc6a3"/>
+            <rect x="8" y="31.4" width="32" height="4.6" fill="#14a98b"/><rect x="8" y="37" width="32" height="5" fill="#0e8b73"/>
+          </g>
+          <circle cx="24" cy="5.6" r="2.2" fill="#ffb347"/>
+        </svg>
+        <div>
+          <h1>SliceHub</h1>
+          <p class="tag">Find it. Slice it. Print it.</p>
+        </div>
+      </div>
+      <button class="pill-btn" onclick="App.openSlicer()">
+        <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h10M4 17h6"/></svg>Slicer
+      </button>
+    </header>
+
+    <form class="search" onsubmit="event.preventDefault();runSearch()">
+      <svg class="s-ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+      <input id="q" type="search" enterkeyhint="search" autocomplete="off" placeholder="Search models, e.g. phone stand">
+      <button type="button" class="clear" id="clear" aria-label="Clear" onclick="clearQ()">
+        <svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg>
+      </button>
+    </form>
+    <div class="err" id="err"></div>
+
+    <button class="cta" onclick="runSearch()">
+      <span class="cta-dots"><i style="background:#00AE42"></i><i style="background:#FA6831"></i><i style="background:#248BFB"></i></span>
+      Search MakerWorld, Printables &amp; Thingiverse
+      <svg viewBox="0 0 24 24"><path d="M5 12h13M13 6l6 6-6 6"/></svg>
+    </button>
+
+    <div class="row-head"><h2>Browse a site</h2></div>
+    <div class="sites" id="sites"></div>
+
+    <div class="row-head"><h2>Quick actions</h2></div>
+    <div class="actions">
+      <button class="act" onclick="App.pickFile()">
+        <span class="act-ico a1"><svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M12 11v6M9 14l3 3 3-3"/></svg></span>
+        <b>Open file</b><small>STL, 3MF, OBJ from your phone</small>
+      </button>
+      <button class="act" onclick="App.pasteLink()">
+        <span class="act-ico a2"><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></span>
+        <b>Paste a link</b><small>Any model page or file</small>
+      </button>
+      <button class="act" onclick="show('accounts')">
+        <span class="act-ico a3"><svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c1.2-3.6 4-5.5 7-5.5s5.8 1.9 7 5.5"/></svg></span>
+        <b>Accounts</b><small>Sign in once per site</small>
+      </button>
+      <button class="act" onclick="App.openSlicer()">
+        <span class="act-ico a4"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 12l8 4.5 8-4.5M4 7.5L12 12l8-4.5"/></svg></span>
+        <b>Slicer</b><small>Printer, plate &amp; G-code</small>
+      </button>
+    </div>
+
+    <div class="row-head"><h2>Recent models</h2><button class="link" onclick="show('models')">See all</button></div>
+    <div id="recent"></div>
+
+    <p class="foot">Slicing engine: OrcaSlicer Mobile by CodeMasterCody3D, based on SliceBeam and OrcaSlicer (AGPL-3.0). Models belong to their creators; check each model's license.</p>
+  </section>
+
+  <!-- MODELS -->
+  <section class="tab" id="tab-models" hidden>
+    <header class="page-head"><h1>My models</h1><p class="tag">Everything you download lands here. Tap one to slice it.</p></header>
+    <div id="models"></div>
+  </section>
+
+  <!-- ACCOUNTS -->
+  <section class="tab" id="tab-accounts" hidden>
+    <header class="page-head"><h1>Accounts</h1><p class="tag">Sign in to each site once inside SliceHub and you stay signed in, so Download just works.</p></header>
+    <div class="tip">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
+      <div>Each site is a different company, so each needs its own account. Use <b>email and password</b> when signing in. Google sign-in is blocked inside apps by Google.</div>
+    </div>
+    <div id="accounts"></div>
+    <button class="ghost danger" onclick="App.clearSignIns()">Sign out of every site</button>
+    <p class="foot">Sharing this phone with a class? Use "Sign out of every site" when you're done.</p>
+  </section>
+
+</main>
+
+<nav class="tabbar">
+  <button data-tab="home" class="on" onclick="show('home')">
+    <svg viewBox="0 0 24 24"><path d="M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg><span>Home</span>
+  </button>
+  <button data-tab="models" onclick="show('models')">
+    <svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5L12 12l8-4.5M12 12v9"/></svg><span>My models</span><em id="badge" hidden></em>
+  </button>
+  <button data-tab="accounts" onclick="show('accounts')">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c1.2-3.6 4-5.5 7-5.5s5.8 1.9 7 5.5"/></svg><span>Accounts</span>
+  </button>
+</nav>
+
+<script>
+var state = {models: [], sites: [], accounts: []};
+var CHEV = '<svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>';
+
+function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+function show(tab) {
+  ['home', 'models', 'accounts'].forEach(function (t) { document.getElementById('tab-' + t).hidden = t !== tab; });
+  document.querySelectorAll('.tabbar button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === tab); });
+  window.scrollTo(0, 0);
+}
+
+function q() { return document.getElementById('q').value.trim(); }
+function clearQ() { var i = document.getElementById('q'); i.value = ''; i.focus(); syncClear(); }
+function syncClear() { document.getElementById('clear').style.visibility = q() ? 'visible' : 'hidden'; document.getElementById('err').textContent = ''; }
+
+function runSearch() {
+  if (!q()) { document.getElementById('err').textContent = 'Type what you’re looking for first.'; document.getElementById('q').focus(); return; }
+  document.getElementById('q').blur();
+  App.searchAll(q());
+}
+
+function siteTile(s) {
+  var b = el('button', 'site');
+  var m = el('span', 'mono', s.name.charAt(0));
+  m.style.background = 'linear-gradient(140deg,' + s.color + ',' + s.color2 + ')';
+  b.appendChild(m);
+  var t = el('span', 'site-txt'); t.appendChild(el('b', null, s.name)); t.appendChild(el('small', null, s.note)); b.appendChild(t);
+  b.onclick = function () { App.openSite(s.key, q()); };
+  return b;
+}
+
+function modelRow(m) {
+  var r = el('button', 'model');
+  r.appendChild(el('span', 'fmt fmt-' + m.ext, m.ext.toUpperCase()));
+  var t = el('span', 'model-txt'); t.appendChild(el('b', null, m.name)); t.appendChild(el('small', null, m.size + '  ·  ' + m.when)); r.appendChild(t);
+  var go = el('span', 'slice-chip', 'Slice'); r.appendChild(go);
+  r.onclick = function () { App.openModel(m.name); };
+  r.oncontextmenu = function (e) { e.preventDefault(); App.modelMenu(m.name); };
+  var timer; r.addEventListener('touchstart', function () { timer = setTimeout(function () { App.modelMenu(m.name); timer = null; }, 550); }, {passive: true});
+  r.addEventListener('touchend', function () { if (timer) clearTimeout(timer); });
+  r.addEventListener('touchmove', function () { if (timer) clearTimeout(timer); });
+  return r;
+}
+
+function emptyModels(where) {
+  var e = el('div', 'empty');
+  e.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5L12 12l8-4.5M12 12v9"/></svg>';
+  e.appendChild(el('b', null, 'No models yet'));
+  e.appendChild(el('span', null, 'Search above, tap Download on a model, and it shows up here.'));
+  where.appendChild(e);
+}
+
+function accountRow(a) {
+  var r = el('div', 'acct');
+  var m = el('span', 'mono sm', a.name.charAt(0)); m.style.background = 'linear-gradient(140deg,' + a.color + ',' + a.color2 + ')'; r.appendChild(m);
+  var t = el('span', 'acct-txt'); t.appendChild(el('b', null, a.name));
+  var st = el('small', a.signedIn ? 'ok' : null, a.signedIn ? '● Signed in' : 'Not signed in'); t.appendChild(st); r.appendChild(t);
+  var b = el('button', a.signedIn ? 'ghost sm' : 'primary sm', a.signedIn ? 'Open' : 'Sign in');
+  b.onclick = function () { App.signIn(a.key); };
+  r.appendChild(b);
+  return r;
+}
+
+function render() {
+  var sites = document.getElementById('sites'); sites.innerHTML = '';
+  state.sites.forEach(function (s) { sites.appendChild(siteTile(s)); });
+
+  var recent = document.getElementById('recent'); recent.innerHTML = '';
+  if (!state.models.length) emptyModels(recent);
+  state.models.slice(0, 3).forEach(function (m) { recent.appendChild(modelRow(m)); });
+
+  var all = document.getElementById('models'); all.innerHTML = '';
+  if (!state.models.length) emptyModels(all);
+  state.models.forEach(function (m) { all.appendChild(modelRow(m)); });
+  var badge = document.getElementById('badge'); badge.hidden = !state.models.length; badge.textContent = state.models.length;
+
+  var acc = document.getElementById('accounts'); acc.innerHTML = '';
+  state.accounts.forEach(function (a) { acc.appendChild(accountRow(a)); });
+}
+
+window.refresh = function () {
+  try { state = JSON.parse(App.getState()); } catch (e) {}
+  render();
+};
+window.showTab = show;
+
+document.getElementById('q').addEventListener('input', syncClear);
+syncClear();
+window.refresh();
+</script>
+</body>
+</html>
