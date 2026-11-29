@@ -67,6 +67,12 @@ HUB_ACTIVITIES = '''<activity android:name=".SetupActivity" android:exported="tr
             </intent-filter>
         </activity>
         <activity
+            android:name=".hub.UnifiedSearchActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
+        <activity
             android:name=".hub.HubBrowserActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"

@@ -61,7 +61,11 @@ public final class HubSites {
             new Site("Thangs", "thangs.com",
                     "https://thangs.com/",
                     "https://thangs.com/search/%s?scope=all",
-                    0xFF6E56CF, "Log in to download")
+                    0xFF6E56CF, "Log in to download"),
+            new Site("Yeggi", "yeggi.com",
+                    "https://www.yeggi.com/",
+                    "https://www.yeggi.com/q/%s/",
+                    0xFF1AC5A2, "Search engine for even more sites")
     );
 
     private HubSites() {}
