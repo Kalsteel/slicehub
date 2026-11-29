@@ -41,6 +41,15 @@ if [[ ! -f "$OVERLAY/slicehub.keystore" ]]; then
   base64 -d "$OVERLAY/slicehub.keystore.b64" > "$OVERLAY/slicehub.keystore"
 fi
 
+echo "--- Drawing the app icon"
+if ! command -v rsvg-convert > /dev/null; then sudo apt-get update -qq > /dev/null && sudo apt-get install -y -qq librsvg2-bin > /dev/null; fi
+for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
+  n="${d%%:*}"; px="${d##*:}"
+  mkdir -p "$OVERLAY/res/mipmap-$n"
+  rsvg-convert -w "$px" -h "$px" "$OVERLAY/icon/slicehub_icon.svg" -o "$OVERLAY/res/mipmap-$n/slicehub_icon.png"
+  cp "$OVERLAY/res/mipmap-$n/slicehub_icon.png" "$OVERLAY/res/mipmap-$n/slicehub_icon_round.png"
+done
+
 python3 "$OVERLAY/tools/extract_native.py" "$APK" "$WORK/src"
 python3 "$OVERLAY/tools/apply.py" "$WORK/src" "$OVERLAY"
 

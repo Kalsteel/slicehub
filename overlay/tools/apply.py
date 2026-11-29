@@ -41,6 +41,17 @@ for f in (overlay / "java" / "ru" / "ytkab0bp" / "slicebeam" / "hub").glob("*.ja
     shutil.copy2(f, dst / f.name)
     print(f"added {(dst / f.name).relative_to(repo)}")
 
+# 1b. Screens (HTML/CSS) and icon resources
+for src_root, dst_root in ((overlay / "assets", main / "assets"), (overlay / "res", main / "res")):
+    for f in src_root.rglob("*"):
+        if f.is_file():
+            target = dst_root / f.relative_to(src_root)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(f, target)
+            print(f"added {target.relative_to(repo)}")
+if not (main / "res" / "mipmap-xxxhdpi" / "slicehub_icon.png").exists():
+    sys.exit("apply.py: icon PNGs missing - build.sh renders them from overlay/icon/slicehub_icon.svg")
+
 # 2. Manifest: SliceHub becomes the launcher, plus share targets and the browser screen
 HUB_ACTIVITIES = '''<activity android:name=".SetupActivity" android:exported="true"/>
         <activity
@@ -84,6 +95,11 @@ edit(main / "AndroidManifest.xml", lambda t: must_sub(
     r'<action\s+android:name="android\.intent\.action\.MAIN"\s*/>\s*'
     r'<category\s+android:name="android\.intent\.category\.LAUNCHER"\s*/>\s*</intent-filter>\s*</activity>',
     lambda m: HUB_ACTIVITIES, t, what="SetupActivity launcher block"))
+
+# 2b. App icon: SliceHub's own icon instead of OrcaSlicer's
+edit(main / "AndroidManifest.xml", lambda t: must_sub(
+    r'android:icon="@mipmap/icon"',
+    'android:icon="@mipmap/slicehub_icon"\n        android:roundIcon="@mipmap/slicehub_icon_round"', t, what="application icon"))
 
 # 3. FileProvider: also share the downloaded-models folder
 edit(main / "res" / "xml" / "provider_paths.xml", lambda t: must_sub(
