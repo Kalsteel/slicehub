@@ -1,0 +1,19 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="background:#07090c;margin:0">
+<script>
+window.Hub={open:function(k,u){console.log('open',k,u)},verify:function(k){console.log('verify',k)},retry:function(k){console.log('retry',k)}};
+var base='https://raw.githack.com/Kalsteel/slicehub/main/overlay/assets/hub/';
+var T='https://resize.thingiverse.com/?url=https://cdn.thingiverse.com/renders/';
+Promise.all([fetch(base+'results.html').then(r=>r.text()),fetch(base+'ui.css').then(r=>r.text())]).then(function(p){
+  var h=p[0].replace('<link rel="stylesheet" href="ui.css">','<style>'+p[1]+'</style>').replace('<body>','<body><script>window.Hub=parent.Hub;<\/script>');
+  var f=document.createElement('iframe');f.style.cssText='border:0;width:100%;height:100vh;display:block';document.body.appendChild(f);
+  f.contentDocument.open();f.contentDocument.write(h);f.contentDocument.close();window.F=f;
+  setTimeout(function(){var w=f.contentWindow;
+    w.reset('phone stand',[{key:'makerworld',name:'MakerWorld',color:'#2FD36B'},{key:'printables',name:'Printables',color:'#FF8A4C'},{key:'thingiverse',name:'Thingiverse',color:'#4AA3FF'}]);
+    w.setResults('thingiverse',[
+      {id:'t1',url:'https://www.thingiverse.com/thing:16501',title:'Handy phone stand',image:T+'8b/03/59/4e/7e/IMG_20120124_161620_display_large.jpg&w=292&h=219&fit=contain&cbg=white&n=-1'},
+      {id:'t2',url:'https://www.thingiverse.com/thing:50544',title:'Smart phone stand',image:T+'a5/3a/b5/96/de/stand-cell-hollow-zero.jpg&w=292&h=219&fit=contain&cbg=white&n=-1'},
+      {id:'t3',url:'https://www.thingiverse.com/thing:158069',title:'Octopus Tablet / Phone Stand',image:T+'ea/d4/e4/4e/4d/Octostand-Rev2-01.jpg&w=292&h=219&fit=contain&cbg=white&n=-1'}]);
+    w.setStatus('thingiverse','ok',3); w.setStatus('printables','challenge',0);
+  },400);
+});
+</script></body></html>
