@@ -116,6 +116,7 @@ var CHEV = '<svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
 function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 
 function show(tab) {
+  if (tab === 'accounts' && window.App && App.checkAccounts) App.checkAccounts();
   ['home', 'models', 'accounts'].forEach(function (t) { document.getElementById('tab-' + t).hidden = t !== tab; });
   document.querySelectorAll('.tabbar button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === tab); });
   window.scrollTo(0, 0);
@@ -166,7 +167,7 @@ function accountRow(a) {
   var r = el('div', 'acct');
   var m = el('span', 'mono sm', a.name.charAt(0)); m.style.background = 'linear-gradient(140deg,' + a.color + ',' + a.color2 + ')'; r.appendChild(m);
   var t = el('span', 'acct-txt'); t.appendChild(el('b', null, a.name));
-  var st = el('small', a.signedIn ? 'ok' : null, a.signedIn ? '● Signed in' : 'Not signed in'); t.appendChild(st); r.appendChild(t);
+  var st = el('small', a.signedIn ? 'ok' : null, a.checking ? 'Checking…' : (a.signedIn ? '● Signed in' : 'Not signed in')); t.appendChild(st); r.appendChild(t);
   var b = el('button', a.signedIn ? 'ghost sm' : 'primary sm', a.signedIn ? 'Open' : 'Sign in');
   b.onclick = function () { App.signIn(a.key); };
   r.appendChild(b);
