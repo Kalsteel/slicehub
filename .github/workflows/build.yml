@@ -48,8 +48,13 @@ jobs:
           TAG="${{ github.event.inputs.tag }}"; TITLE="${{ github.event.inputs.title }}"
           [ -n "$TAG" ] || TAG="build-${{ github.run_number }}"
           [ -n "$TITLE" ] || TITLE="SliceHub $TAG"
-          gh release create "$TAG" _out/*.apk \
-            --repo "${{ github.repository }}" \
-            --target "${{ github.sha }}" \
-            --title "$TITLE" \
-            --notes "Install the .apk on a 64-bit Android phone. Slicing engine: OrcaSlicer Mobile $(cat _out/UPSTREAM_TAG.txt) (AGPL-3.0)."
+          if gh release view "$TAG" --repo "${{ github.repository }}" > /dev/null 2>&1; then
+            # Release already exists: swap in the new APK and keep its notes.
+            gh release upload "$TAG" _out/*.apk --clobber --repo "${{ github.repository }}"
+          else
+            gh release create "$TAG" _out/*.apk \
+              --repo "${{ github.repository }}" \
+              --target "${{ github.sha }}" \
+              --title "$TITLE" \
+              --notes "Install the .apk on a 64-bit Android phone. Slicing engine: OrcaSlicer Mobile $(cat _out/UPSTREAM_TAG.txt) (AGPL-3.0)."
+          fi
