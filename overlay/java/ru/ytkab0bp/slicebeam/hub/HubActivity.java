@@ -44,6 +44,7 @@ public class HubActivity extends Activity {
                     + "|sb-.*-auth-token.*|mmf_.*auth.*|cults_.*session.*)$");
 
     private WebView web;
+    private FrameLayout root;
     private boolean pageReady;
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
@@ -52,7 +53,7 @@ public class HubActivity extends Activity {
         super.onCreate(savedInstanceState);
         HubUi.styleWindow(this);
 
-        FrameLayout root = new FrameLayout(this);
+        root = new FrameLayout(this);
         root.setBackgroundColor(HubUi.BG);
         HubUi.applyInsets(root);
 
@@ -131,7 +132,11 @@ public class HubActivity extends Activity {
                         .put("color", hex(s.color)).put("color2", hex(s.color2));
                 sites.put(j);
                 if (s.signIn != null) {
-                    accounts.put(new JSONObject(j.toString()).put("signedIn", looksSignedIn(s)));
+                    Boolean known = AccountCheck.known(this, s);
+                    boolean signedIn = known != null ? known : looksSignedIn(s);
+                    accounts.put(new JSONObject(j.toString())
+                            .put("signedIn", signedIn)
+                            .put("checking", AccountCheck.isChecking(s)));
                 }
             }
             JSONArray models = new JSONArray();
@@ -232,7 +237,17 @@ public class HubActivity extends Activity {
         public void signIn(String key) {
             HubSites.Site s = HubSites.byKey(key);
             if (s == null || s.signIn == null) return;
-            HubUi.MAIN.post(() -> HubBrowserActivity.openForSignIn(HubActivity.this, s.signIn, s.name));
+            HubUi.MAIN.post(() -> HubBrowserActivity.openForSignIn(HubActivity.this, s.signIn, s.name, s.key));
+        }
+
+        /** Looks at each site to see if you're signed in (runs when the Accounts tab opens). */
+        @JavascriptInterface
+        public void checkAccounts() {
+            HubUi.MAIN.post(() -> {
+                if (root == null || isFinishing()) return;
+                AccountCheck.checkAll(HubActivity.this, root, HubActivity.this::refreshModels);
+                refreshModels();
+            });
         }
 
         @JavascriptInterface
@@ -270,6 +285,7 @@ public class HubActivity extends Activity {
                     cm.removeAllCookies(ok -> {
                         cm.flush();
                         WebStorage.getInstance().deleteAllData();
+                        AccountCheck.forgetAll(this);
                         refreshModels();
                         Toast.makeText(this, "Signed out of every site", Toast.LENGTH_SHORT).show();
                     });
