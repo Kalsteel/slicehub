@@ -42,6 +42,7 @@ public class HubBrowserActivity extends Activity {
     private static final String EXTRA_URL = "url";
     private static final String EXTRA_TITLE = "title";
     private static final String EXTRA_SIGN_IN = "sign_in";
+    private static final String EXTRA_SITE = "site";
 
     private WebView web;
     private TextView titleView;
@@ -56,11 +57,12 @@ public class HubBrowserActivity extends Activity {
     }
 
     /** Opens a site so you can sign in; the sign-in is kept for every later visit and download. */
-    public static void openForSignIn(Context ctx, String url, String title) {
+    public static void openForSignIn(Context ctx, String url, String title, String siteKey) {
         ctx.startActivity(new Intent(ctx, HubBrowserActivity.class)
                 .putExtra(EXTRA_URL, url)
                 .putExtra(EXTRA_TITLE, title)
-                .putExtra(EXTRA_SIGN_IN, true));
+                .putExtra(EXTRA_SIGN_IN, true)
+                .putExtra(EXTRA_SITE, siteKey));
     }
 
     private int dp(float v) {
@@ -312,6 +314,10 @@ public class HubBrowserActivity extends Activity {
 
     @Override
     protected void onPause() {
+        // Leaving the sign-in page: note whether the site now shows you as signed in.
+        if (getIntent().getBooleanExtra(EXTRA_SIGN_IN, false)) {
+            AccountCheck.checkOpenPage(getApplicationContext(), web, HubSites.byKey(getIntent().getStringExtra(EXTRA_SITE)));
+        }
         super.onPause();
         if (web != null) web.onPause();
         CookieManager.getInstance().flush();
