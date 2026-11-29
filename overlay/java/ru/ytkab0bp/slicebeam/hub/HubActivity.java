@@ -101,15 +101,15 @@ public class HubActivity extends Activity {
         search.setOnEditorActionListener((v, actionId, event) -> {
             boolean enter = event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER && event.getAction() == KeyEvent.ACTION_DOWN;
             if (actionId == EditorInfo.IME_ACTION_SEARCH || enter) {
-                openSite(HubSites.EVERYWHERE);
+                searchAll();
                 return true;
             }
             return false;
         });
         col.addView(search, matchWrap());
 
-        TextView searchAll = HubUi.button(this, "Search all sites", ACCENT, 0xFF06231D);
-        searchAll.setOnClickListener(v -> openSite(HubSites.EVERYWHERE));
+        TextView searchAll = HubUi.button(this, "Search MakerWorld, Printables & Thingiverse", ACCENT, 0xFF06231D);
+        searchAll.setOnClickListener(v -> searchAll());
         LinearLayout.LayoutParams lp = matchWrap();
         lp.topMargin = dp(10);
         col.addView(searchAll, lp);
@@ -206,6 +206,18 @@ public class HubActivity extends Activity {
 
         card.setOnClickListener(v -> openSite(site));
         return card;
+    }
+
+    /** One search across MakerWorld, Printables and Thingiverse, results in one grid. */
+    private void searchAll() {
+        String q = search.getText().toString().trim();
+        if (q.isEmpty()) {
+            search.setError("Type what you're looking for");
+            search.requestFocus();
+            return;
+        }
+        hideKeyboard();
+        UnifiedSearchActivity.open(this, q);
     }
 
     private void openSite(HubSites.Site site) {
