@@ -24,10 +24,18 @@ APK="$(ls "$WORK"/release/*.apk | head -n 1)"
 echo "Release APK: $APK"
 
 echo "--- Getting the matching source code"
-if ! git clone --depth 1 --branch "$TAG" "https://github.com/$UPSTREAM.git" "$WORK/src"; then
+# EventBus and SAPIL are git submodules, so they have to be cloned too.
+if ! git clone --depth 1 --branch "$TAG" --recurse-submodules --shallow-submodules "https://github.com/$UPSTREAM.git" "$WORK/src"; then
   echo "::warning::Tag $TAG not found as a git ref, using the default branch instead"
-  git clone --depth 1 "https://github.com/$UPSTREAM.git" "$WORK/src"
+  rm -rf "$WORK/src"
+  git clone --depth 1 --recurse-submodules --shallow-submodules "https://github.com/$UPSTREAM.git" "$WORK/src"
 fi
+(cd "$WORK/src" && git submodule update --init --recursive)
+for m in EventBus SAPIL; do
+  if [[ -z "$(ls -A "$WORK/src/$m" 2>/dev/null)" ]]; then
+    echo "::error::Submodule $m is empty"; exit 1
+  fi
+done
 
 if [[ ! -f "$OVERLAY/slicehub.keystore" ]]; then
   base64 -d "$OVERLAY/slicehub.keystore.b64" > "$OVERLAY/slicehub.keystore"
@@ -38,7 +46,7 @@ python3 "$OVERLAY/tools/apply.py" "$WORK/src" "$OVERLAY"
 
 echo "--- Android SDK packages"
 SDKMANAGER="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
-yes | "$SDKMANAGER" --licenses > /dev/null || true
+(yes || true) | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
 "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" "ndk;23.1.7779620" > /dev/null
 
 echo "--- Building"
