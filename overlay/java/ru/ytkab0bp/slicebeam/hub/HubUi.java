@@ -41,12 +41,13 @@ import ru.ytkab0bp.slicebeam.SliceBeam;
 
 /** Colours, small view helpers and the "got a file -> open it in the slicer" flow. */
 public final class HubUi {
-    public static final int BG = 0xFF121417;
-    public static final int CARD = 0xFF1D2126;
-    public static final int CARD_PRESSED = 0xFF2A3037;
-    public static final int TEXT = 0xFFF1F3F5;
-    public static final int TEXT_DIM = 0xFF9AA3AD;
-    public static final int ACCENT = 0xFF1AC5A2;
+    public static final int BG = 0xFF07090C;
+    public static final int CARD = 0xFF141A21;
+    public static final int CARD_PRESSED = 0xFF1E262F;
+    public static final int DIALOG = 0xFF151B22;
+    public static final int TEXT = 0xFFF3F6F9;
+    public static final int TEXT_DIM = 0xFF8B96A3;
+    public static final int ACCENT = 0xFF2EE6C3;
 
     public static final ExecutorService IO = Executors.newSingleThreadExecutor();
     public static final Handler MAIN = new Handler(Looper.getMainLooper());
@@ -83,6 +84,21 @@ public final class HubUi {
         b.setClickable(true);
         b.setFocusable(true);
         return b;
+    }
+
+    /** Rounded dark card look for system dialogs, matching the rest of SliceHub. */
+    public static AlertDialog styled(AlertDialog d) {
+        try {
+            Window w = d.getWindow();
+            if (w != null) w.setBackgroundDrawable(rounded(DIALOG, dp(d.getContext(), 24)));
+            android.widget.Button pos = d.getButton(AlertDialog.BUTTON_POSITIVE);
+            if (pos != null) pos.setTextColor(ACCENT);
+            android.widget.Button neg = d.getButton(AlertDialog.BUTTON_NEGATIVE);
+            if (neg != null) neg.setTextColor(TEXT_DIM);
+            android.widget.Button neu = d.getButton(AlertDialog.BUTTON_NEUTRAL);
+            if (neu != null) neu.setTextColor(TEXT_DIM);
+        } catch (Exception ignored) {}
+        return d;
     }
 
     public static void styleWindow(Activity a) {
@@ -141,6 +157,7 @@ public final class HubUi {
                     .setCancelable(false)
                     .create();
             dialog.show();
+            styled(dialog);
         }
 
         @Override
@@ -208,13 +225,13 @@ public final class HubUi {
         List<String> entries = p.entries;
         String[] labels = new String[entries.size()];
         for (int i = 0; i < labels.length; i++) labels[i] = ModelImporter.baseName(entries.get(i));
-        new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        styled(new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle("This download has " + labels.length + " models. Pick one to slice:")
                 .setItems(labels, (d, which) -> extractAndOpen(a, p.archive, entries, which))
                 .setNegativeButton("Save all", (d, w) -> saveAll(a, p.archive, entries))
                 .setNeutralButton(android.R.string.cancel, (d, w) -> p.archive.delete())
                 .setOnCancelListener(d -> p.archive.delete())
-                .show();
+                .show());
     }
 
     private static void extractAndOpen(Activity a, File archive, List<String> entries, int which) {
@@ -250,11 +267,11 @@ public final class HubUi {
 
     public static void error(Activity a, String message) {
         if (a.isFinishing()) return;
-        new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        styled(new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle("Couldn't open that")
                 .setMessage(message)
                 .setPositiveButton(android.R.string.ok, null)
-                .show();
+                .show());
     }
 
     public static Uri uriFor(Context ctx, File f) {
@@ -264,12 +281,12 @@ public final class HubUi {
     /** Hands the file to OrcaSlicer's main screen, which loads it onto the plate of the selected printer. */
     public static void openInSlicer(Activity a, File f) {
         if (SliceBeam.CONFIG == null) {
-            new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            styled(new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                     .setTitle("Pick your printer first")
                     .setMessage("\"" + f.getName() + "\" is saved in My models. Set up your printer once, then tap the model to slice it.")
                     .setPositiveButton("Set up printer", (d, w) -> a.startActivity(new Intent(a, SetupActivity.class)))
                     .setNegativeButton("Later", null)
-                    .show();
+                    .show());
             return;
         }
         Intent i = new Intent(a, MainActivity.class);
