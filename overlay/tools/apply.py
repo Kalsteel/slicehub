@@ -190,5 +190,40 @@ edit(wrapper_java, lambda t: must_sub(
     lambda m: m.group(1) + "            ConfigObject.CURRENT.set(cfg);\n            cfg.ensureLayerGcodeKey();\n" + m.group(2), t,
     what="Slic3rConfigWrapper.serializeList loop"))
 
+# 8. Slicing fix: settings imported from Bambu Studio projects (most MakerWorld 3MFs) can hold
+#    values the Orca engine rejects, e.g. raft_first_layer_expansion = -1, which fails every slice
+#    with "-1 not in range [0, ...]". Build a limits table from the engine's own option
+#    definitions and keep every value inside it when the config is written for the slicer.
+pc = (main / "jni" / "libslic3r" / "PrintConfig.cpp").read_text(encoding="utf-8", errors="ignore")
+checked = {"coFloat", "coFloats", "coPercent", "coPercents", "coFloatOrPercent", "coInt", "coInts"}
+limits, cur = {}, None
+for line in pc.splitlines():
+    m = re.search(r'def\s*=\s*this->add(?:_nullable)?\("([^"]+)",\s*(co\w+)\)', line)
+    if m:
+        cur = m.group(1) if m.group(2) in checked else None
+        continue
+    m = re.search(r'def->(min|max)\s*=\s*(-?\d+(?:\.\d+)?)[fF]?\s*;', line)
+    if m and cur:
+        limits.setdefault(cur, {})[m.group(1)] = m.group(2)
+rows = [f'{k} {v.get("min", "-")} {v.get("max", "-")}' for k, v in sorted(limits.items())]
+if len(rows) < 200 or "raft_first_layer_expansion" not in limits:
+    sys.exit(f"apply.py: option limits table looks wrong ({len(rows)} rows)")
+(main / "assets" / "slicehub_ranges.txt").write_text("\n".join(rows) + "\n", encoding="utf-8")
+print(f"wrote option limits for {len(rows)} settings")
+
+edit(cfg_java, lambda t: must_sub(
+    r'(        ConfigObject cur = CURRENT\.get\(\);\n)',
+    lambda m: "        value = ru.ytkab0bp.slicebeam.hub.ConfigRanges.sanitize(key, value);\n"
+              "        if (value == null) return null;\n" + m.group(1), t,
+    what="normalizeSerializedValue range guard"))
+edit(cfg_java, lambda t: must_sub(
+    r'(            String value = normalizeSerializedValue\(en\.getKey\(\), en\.getValue\(\)\);\n)',
+    lambda m: m.group(1) + "            if (value == null) continue;\n", t,
+    what="ConfigObject.serialize skip dropped"))
+edit(wrapper_java, lambda t: must_sub(
+    r'(                String value = ConfigObject\.normalizeSerializedValue\(en\.getKey\(\), en\.getValue\(\)\);\n)',
+    lambda m: m.group(1) + "                if (value == null) continue;\n", t,
+    what="Slic3rConfigWrapper skip dropped"))
+
 shutil.copy2(overlay / "slicehub.keystore", app / "slicehub.keystore")
 print("SliceHub changes applied.")
