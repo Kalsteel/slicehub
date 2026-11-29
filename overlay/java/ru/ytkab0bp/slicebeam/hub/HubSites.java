@@ -8,21 +8,28 @@ import java.util.List;
 /** The model sites shown on the SliceHub home screen. Each one is opened in the in-app browser. */
 public final class HubSites {
     public static final class Site {
+        public final String key;
         public final String name;
         public final String domain;
         public final String home;
         /** Search URL with %s where the URL-encoded query goes. */
         public final String search;
         public final int color;
+        public final int color2;
         public final String note;
+        /** Where "Sign in" on the Accounts tab goes; null = no account needed. */
+        public final String signIn;
 
-        Site(String name, String domain, String home, String search, int color, String note) {
+        Site(String key, String name, String domain, String home, String search, int color, int color2, String note, String signIn) {
+            this.key = key;
             this.name = name;
             this.domain = domain;
             this.home = home;
             this.search = search;
             this.color = color;
+            this.color2 = color2;
             this.note = note;
+            this.signIn = signIn;
         }
 
         public String urlFor(String query) {
@@ -31,42 +38,34 @@ public final class HubSites {
         }
     }
 
-    /** Yeggi indexes models from almost every site, so it is the "search everything" option. */
-    public static final Site EVERYWHERE = new Site("All sites", "yeggi.com",
+    /** Yeggi indexes models from almost every site. */
+    public static final Site EVERYWHERE = new Site("yeggi", "Yeggi", "yeggi.com",
             "https://www.yeggi.com/",
             "https://www.yeggi.com/q/%s/",
-            0xFF1AC5A2, "Searches Thingiverse, Printables, Cults and more at once");
+            0xFF2EE6C3, 0xFF0FA98B, "Search engine for more sites", null);
 
     public static final List<Site> SITES = Arrays.asList(
-            new Site("Thingiverse", "thingiverse.com",
-                    "https://www.thingiverse.com/",
-                    "https://www.thingiverse.com/search?q=%s&type=things&sort=relevant",
-                    0xFF248BFB, "Free · no login to download"),
-            new Site("Printables", "printables.com",
-                    "https://www.printables.com/",
-                    "https://www.printables.com/search/models?q=%s",
-                    0xFFFA6831, "Free · by Prusa"),
-            new Site("MakerWorld", "makerworld.com",
+            new Site("makerworld", "MakerWorld", "makerworld.com",
                     "https://makerworld.com/en",
                     "https://makerworld.com/en/search/models?keyword=%s",
-                    0xFF00AE42, "Log in to download · by Bambu Lab"),
-            new Site("Cults3D", "cults3d.com",
-                    "https://cults3d.com/en",
-                    "https://cults3d.com/en/search?q=%s",
-                    0xFF8C4BFF, "Free & paid · log in to download"),
-            new Site("MyMiniFactory", "myminifactory.com",
-                    "https://www.myminifactory.com/",
-                    "https://www.myminifactory.com/search/?query=%s",
-                    0xFF3D7BE0, "Free & paid · log in to download"),
-            new Site("Thangs", "thangs.com",
-                    "https://thangs.com/",
-                    "https://thangs.com/search/%s?scope=all",
-                    0xFF6E56CF, "Log in to download"),
-            new Site("Yeggi", "yeggi.com",
-                    "https://www.yeggi.com/",
-                    "https://www.yeggi.com/q/%s/",
-                    0xFF1AC5A2, "Search engine for even more sites")
+                    0xFF2FD36B, 0xFF00873A, "Bambu Lab · log in to download",
+                    "https://makerworld.com/en"),
+            new Site("printables", "Printables", "printables.com",
+                    "https://www.printables.com/",
+                    "https://www.printables.com/search/models?q=%s",
+                    0xFFFF8A4C, 0xFFE2481C, "Prusa · free models",
+                    "https://www.printables.com/"),
+            new Site("thingiverse", "Thingiverse", "thingiverse.com",
+                    "https://www.thingiverse.com/",
+                    "https://www.thingiverse.com/search?q=%s&type=things&sort=relevant",
+                    0xFF4AA3FF, 0xFF1764D8, "Free · no login needed",
+                    "https://www.thingiverse.com/")
     );
+
+    public static Site byKey(String key) {
+        for (Site s : SITES) if (s.key.equals(key)) return s;
+        return null;
+    }
 
     private HubSites() {}
 }
