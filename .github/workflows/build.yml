@@ -6,6 +6,13 @@ on:
       - 'preview/**'
       - 'README.md'
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. build-6)'
+        required: false
+      title:
+        description: 'Release title'
+        required: false
 
 permissions:
   contents: write
@@ -38,7 +45,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "build-${{ github.run_number }}" _out/*.apk \
+          TAG="${{ github.event.inputs.tag }}"; TITLE="${{ github.event.inputs.title }}"
+          [ -n "$TAG" ] || TAG="build-${{ github.run_number }}"
+          [ -n "$TITLE" ] || TITLE="SliceHub $TAG"
+          gh release create "$TAG" _out/*.apk \
             --repo "${{ github.repository }}" \
-            --title "SliceHub build ${{ github.run_number }}" \
+            --target "${{ github.sha }}" \
+            --title "$TITLE" \
             --notes "Install the .apk on a 64-bit Android phone. Slicing engine: OrcaSlicer Mobile $(cat _out/UPSTREAM_TAG.txt) (AGPL-3.0)."
