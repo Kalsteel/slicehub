@@ -147,5 +147,48 @@ def gradle(t):
     return t
 edit(app / "build.gradle", gradle)
 
+# 7. Slicing fix: with relative extrusion, OrcaSlicer needs "G92 E0" at each layer change.
+#    OrcaSlicer Mobile strips it from before_layer_change_gcode when saving the profile for the
+#    slicer, which makes many printers fail with "Relative extruder addressing requires resetting
+#    the extruder position at each layer". Keep it for relative-E printers, and add it to
+#    layer_change_gcode if the profile has it nowhere.
+cfg_java = main / "java" / "ru" / "ytkab0bp" / "slicebeam" / "config" / "ConfigObject.java"
+def config_fix(t):
+    t = must_sub(r'(    public static String normalizeSerializedValue\(String key, String value\) \{\n        if \(value == null\) \{\n            return null;\n        \}\n)',
+                 lambda m: (
+                     "    /** The profile being written out right now (lets G-code fixes see its other settings). */\n"
+                     "    public static final ThreadLocal<ConfigObject> CURRENT = new ThreadLocal<>();\n\n"
+                     "    static boolean usesRelativeE(ConfigObject c) {\n"
+                     "        if (c == null) return false;\n"
+                     "        String v = c.get(\"use_relative_e_distances\");\n"
+                     "        return v != null && (v.trim().equals(\"1\") || v.trim().equalsIgnoreCase(\"true\"));\n"
+                     "    }\n\n"
+                     "    /** Relative-E printers always get a layer_change_gcode entry so the G92 E0 fix below can apply. */\n"
+                     "    public void ensureLayerGcodeKey() {\n"
+                     "        if (usesRelativeE(this) && !has(\"layer_change_gcode\")) put(\"layer_change_gcode\", \"\");\n"
+                     "    }\n\n"
+                     + m.group(1) +
+                     "        ConfigObject cur = CURRENT.get();\n"
+                     "        boolean relativeE = usesRelativeE(cur);\n"
+                     "        if (\"layer_change_gcode\".equals(key) && relativeE && !value.contains(\"G92 E0\")) {\n"
+                     "            String before = cur.get(\"before_layer_change_gcode\");\n"
+                     "            if (before == null || !before.contains(\"G92 E0\")) value = value.isEmpty() ? \"G92 E0\" : value + \"\\nG92 E0\";\n"
+                     "        }\n"),
+                 t, what="normalizeSerializedValue start")
+    t = must_sub(r'if \("before_layer_change_gcode"\.equals\(key\) && value\.contains\("G92 E0"\)\) \{',
+                 lambda m: 'if ("before_layer_change_gcode".equals(key) && value.contains("G92 E0") && !relativeE) {', t,
+                 what="before_layer_change_gcode strip")
+    t = must_sub(r'(\n)(        for \(Map\.Entry<String, String> en : values\.entrySet\(\)\) \{\n            String value = normalizeSerializedValue\()',
+                 lambda m: m.group(1) + "        CURRENT.set(this);\n        ensureLayerGcodeKey();\n" + m.group(2), t,
+                 what="ConfigObject.serialize loop")
+    return t
+edit(cfg_java, config_fix)
+
+wrapper_java = main / "java" / "ru" / "ytkab0bp" / "slicebeam" / "slic3r" / "Slic3rConfigWrapper.java"
+edit(wrapper_java, lambda t: must_sub(
+    r'(\n)(            for \(Map\.Entry<String, String> en : cfg\.values\.entrySet\(\)\) \{\n                String value = ConfigObject\.normalizeSerializedValue\()',
+    lambda m: m.group(1) + "            ConfigObject.CURRENT.set(cfg);\n            cfg.ensureLayerGcodeKey();\n" + m.group(2), t,
+    what="Slic3rConfigWrapper.serializeList loop"))
+
 shutil.copy2(overlay / "slicehub.keystore", app / "slicehub.keystore")
 print("SliceHub changes applied.")
