@@ -41,6 +41,7 @@ import static ru.ytkab0bp.slicebeam.hub.HubUi.TEXT_DIM;
 public class HubBrowserActivity extends Activity {
     private static final String EXTRA_URL = "url";
     private static final String EXTRA_TITLE = "title";
+    private static final String EXTRA_SIGN_IN = "sign_in";
 
     private WebView web;
     private TextView titleView;
@@ -52,6 +53,14 @@ public class HubBrowserActivity extends Activity {
         ctx.startActivity(new Intent(ctx, HubBrowserActivity.class)
                 .putExtra(EXTRA_URL, url)
                 .putExtra(EXTRA_TITLE, title));
+    }
+
+    /** Opens a site so you can sign in; the sign-in is kept for every later visit and download. */
+    public static void openForSignIn(Context ctx, String url, String title) {
+        ctx.startActivity(new Intent(ctx, HubBrowserActivity.class)
+                .putExtra(EXTRA_URL, url)
+                .putExtra(EXTRA_TITLE, title)
+                .putExtra(EXTRA_SIGN_IN, true));
     }
 
     private int dp(float v) {
@@ -74,7 +83,7 @@ public class HubBrowserActivity extends Activity {
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(dp(4), dp(4), dp(4), dp(4));
-        bar.addView(toolButton("✕", v -> finish()));
+        bar.addView(toolButton(HubIcons.CLOSE, v -> finish()));
         LinearLayout titles = new LinearLayout(this);
         titles.setOrientation(LinearLayout.VERTICAL);
         titles.setPadding(dp(6), 0, dp(6), 0);
@@ -87,9 +96,9 @@ public class HubBrowserActivity extends Activity {
         titles.addView(titleView);
         titles.addView(urlView);
         bar.addView(titles, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        bar.addView(toolButton("‹", v -> { if (web.canGoBack()) web.goBack(); }));
-        bar.addView(toolButton("›", v -> { if (web.canGoForward()) web.goForward(); }));
-        bar.addView(toolButton("⟳", v -> web.reload()));
+        bar.addView(toolButton(HubIcons.BACK, v -> { if (web.canGoBack()) web.goBack(); }));
+        bar.addView(toolButton(HubIcons.FORWARD, v -> { if (web.canGoForward()) web.goForward(); }));
+        bar.addView(toolButton(HubIcons.RELOAD, v -> web.reload()));
         root.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         loading = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
@@ -102,11 +111,24 @@ public class HubBrowserActivity extends Activity {
         frame.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         root.addView(frame, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        TextView hint = HubUi.text(this, "Tap Download on any model to open it in the slicer", 12, TEXT_DIM, false);
-        hint.setGravity(Gravity.CENTER);
-        hint.setPadding(dp(12), dp(8), dp(12), dp(8));
-        hint.setBackgroundColor(CARD);
-        root.addView(hint, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        boolean signIn = getIntent().getBooleanExtra(EXTRA_SIGN_IN, false);
+        LinearLayout hintBar = new LinearLayout(this);
+        hintBar.setGravity(Gravity.CENTER);
+        hintBar.setPadding(dp(12), dp(8), dp(12), dp(10));
+        LinearLayout pill = new LinearLayout(this);
+        pill.setGravity(Gravity.CENTER_VERTICAL);
+        pill.setPadding(dp(12), dp(8), dp(14), dp(8));
+        pill.setBackground(HubUi.rounded(CARD, dp(999)));
+        android.widget.ImageView hintIcon = new android.widget.ImageView(this);
+        hintIcon.setImageDrawable(new HubIcons(signIn ? HubIcons.LOCK : HubIcons.DOWNLOAD, ACCENT));
+        pill.addView(hintIcon, new LinearLayout.LayoutParams(dp(18), dp(18)));
+        TextView hint = HubUi.text(this, signIn
+                ? "Tap Log in or Sign in on the page. SliceHub remembers it."
+                : "Tap Download on any model to slice it", 12.5f, TEXT, false);
+        hint.setPadding(dp(8), 0, 0, 0);
+        pill.addView(hint);
+        hintBar.addView(pill);
+        root.addView(hintBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         setContentView(root);
         setupWebView();
@@ -119,10 +141,11 @@ public class HubBrowserActivity extends Activity {
         }
     }
 
-    private TextView toolButton(String label, View.OnClickListener l) {
-        TextView b = HubUi.text(this, label, 20, TEXT, false);
-        b.setGravity(Gravity.CENTER);
-        b.setBackground(HubUi.pressable(BG, dp(20)));
+    private View toolButton(int icon, View.OnClickListener l) {
+        android.widget.ImageView b = new android.widget.ImageView(this);
+        b.setImageDrawable(new HubIcons(icon, TEXT));
+        b.setPadding(dp(10), dp(10), dp(10), dp(10));
+        b.setBackground(HubUi.pressable(BG, dp(21)));
         b.setClickable(true);
         b.setOnClickListener(l);
         b.setLayoutParams(new LinearLayout.LayoutParams(dp(42), dp(42)));

@@ -21,7 +21,6 @@ import android.webkit.WebViewClient;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.TextView;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -46,37 +45,50 @@ public class UnifiedSearchActivity extends Activity {
     private static final String EXTRA_QUERY = "query";
 
     /** How long to wait for one site before giving up on it. */
-    private static final long SITE_TIMEOUT_MS = 30000;
-    private static final long POLL_MS = 1200;
+    private static final long SITE_TIMEOUT_MS = 45000;
+    private static final long POLL_MS = 1100;
+    /** Most results kept from one site. */
+    private static final int MAX_PER_SITE = 60;
 
     static final class Source {
         final String key, name, host, searchUrl, linkRegex;
         final int color;
+        /** Extra result pages to open after the first (0 = the site loads more as you scroll). */
+        final int extraPages;
+        /** Added to the search URL for page N, with %d replaced by N. */
+        final String pageSuffix;
 
-        Source(String key, String name, String host, String searchUrl, String linkRegex, int color) {
+        Source(String key, String name, String host, String searchUrl, String linkRegex, int color, int extraPages, String pageSuffix) {
             this.key = key;
             this.name = name;
             this.host = host;
             this.searchUrl = searchUrl;
             this.linkRegex = linkRegex;
             this.color = color;
+            this.extraPages = extraPages;
+            this.pageSuffix = pageSuffix;
         }
 
         String urlFor(String q) {
             return searchUrl.replace("%s", Uri.encode(q));
+        }
+
+        String urlFor(String q, int page) {
+            if (page <= 1 || pageSuffix == null) return urlFor(q);
+            return urlFor(q) + pageSuffix.replace("%d", String.valueOf(page));
         }
     }
 
     static final List<Source> SOURCES = Arrays.asList(
             new Source("makerworld", "MakerWorld", "makerworld.com",
                     "https://makerworld.com/en/search/models?keyword=%s",
-                    "/models/(\\d+)", 0xFF00AE42),
+                    "/models/(\\d+)", 0xFF2FD36B, 0, null),
             new Source("printables", "Printables", "printables.com",
                     "https://www.printables.com/search/models?q=%s",
-                    "/model/(\\d+)", 0xFFFA6831),
+                    "/model/(\\d+)", 0xFFFF8A4C, 0, null),
             new Source("thingiverse", "Thingiverse", "thingiverse.com",
                     "https://www.thingiverse.com/search?q=%s&type=things&sort=relevant",
-                    "/thing:(\\d+)", 0xFF248BFB)
+                    "/thing:(\\d+)", 0xFF4AA3FF, 2, "&page=%d")
     );
 
     /** Reads model cards off a search page. Returns {challenge, count, items:[{id,url,title,image}]}. */
@@ -102,7 +114,8 @@ public class UnifiedSearchActivity extends Activity {
             "var list=[];for(var j=0;j<order.length;j++){var x=out[order[j]];if(x.title||x.image)list.push(x);}" +
             "var head=(document.title||'')+' '+(document.body?document.body.innerText.slice(0,400):'');" +
             "if(scroll)window.scrollBy(0,1600);" +
-            "return {challenge:/just a moment|security verification|verify you are human|attention required/i.test(head),count:list.length,items:list.slice(0,30)};" +
+            "for(var q2=0;q2<list.length;q2++){list[q2].title=list[q2].title.replace(/\\s+3d model$/i,'').replace(/\\s*\\|\\s*(free\\s+)?(stl|3d)[^|]*$/i,'');}" +
+            "return {challenge:/just a moment|security verification|verify you are human|attention required/i.test(head),count:list.length,items:list.slice(0,80)};" +
             "}catch(e){return {error:String(e),count:0,items:[]};}})";
 
     private WebView results;
@@ -135,9 +148,10 @@ public class UnifiedSearchActivity extends Activity {
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(dp(6), dp(6), dp(10), dp(6));
-        TextView close = HubUi.text(this, "‹", 26, TEXT, false);
-        close.setGravity(Gravity.CENTER);
-        close.setBackground(HubUi.pressable(BG, dp(20)));
+        android.widget.ImageView close = new android.widget.ImageView(this);
+        close.setImageDrawable(new HubIcons(HubIcons.BACK, TEXT));
+        close.setPadding(dp(9), dp(9), dp(9), dp(9));
+        close.setBackground(HubUi.pressable(BG, dp(21)));
         close.setOnClickListener(v -> finish());
         bar.addView(close, new LinearLayout.LayoutParams(dp(42), dp(42)));
 
@@ -149,8 +163,13 @@ public class UnifiedSearchActivity extends Activity {
         search.setSingleLine(true);
         search.setInputType(InputType.TYPE_CLASS_TEXT);
         search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
-        search.setBackground(HubUi.rounded(CARD, dp(12)));
-        search.setPadding(dp(14), dp(10), dp(14), dp(10));
+        search.setBackground(HubUi.rounded(CARD, dp(16)));
+        search.setPadding(dp(12), dp(11), dp(14), dp(11));
+        HubIcons glass = new HubIcons(HubIcons.SEARCH, TEXT_DIM);
+        glass.setBounds(0, 0, dp(20), dp(20));
+        search.setCompoundDrawables(glass, null, null, null);
+        search.setCompoundDrawablePadding(dp(10));
+        search.setTextSize(15);
         search.setOnEditorActionListener((v, actionId, event) -> {
             boolean enter = event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER && event.getAction() == KeyEvent.ACTION_DOWN;
             if (actionId == EditorInfo.IME_ACTION_SEARCH || enter) {
@@ -193,7 +212,7 @@ public class UnifiedSearchActivity extends Activity {
         root.addView(stack, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         setContentView(root);
-        results.loadDataWithBaseURL("https://slicehub.local/", resultsPage(), "text/html", "utf-8", null);
+        results.loadUrl("file:///android_asset/hub/results.html");
         startSearch();
     }
 
@@ -236,8 +255,10 @@ public class UnifiedSearchActivity extends Activity {
         final String query;
         WebView web;
         long startedAt;
-        int lastCount = -1, stableTicks, polls;
+        int lastCount = -1, stableTicks, polls, page = 1;
         boolean done, sawChallenge;
+        /** Every result found so far for this site, in page order, without duplicates. */
+        final java.util.LinkedHashMap<String, JSONObject> found = new java.util.LinkedHashMap<>();
 
         SiteSearch(Source source, String query) {
             this.source = source;
@@ -265,14 +286,27 @@ public class UnifiedSearchActivity extends Activity {
             hiddenHost.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             status("loading", 0);
             startedAt = System.currentTimeMillis();
-            web.loadUrl(source.urlFor(query));
+            web.loadUrl(source.urlFor(query, page));
             HubUi.MAIN.postDelayed(this::poll, 2500);
+        }
+
+        /** Opens the next results page in the same background browser, keeping what we found. */
+        boolean nextPage() {
+            if (page > source.extraPages || found.size() >= MAX_PER_SITE || web == null) return false;
+            page++;
+            polls = 0;
+            stableTicks = 0;
+            lastCount = -1;
+            web.loadUrl(source.urlFor(query, page));
+            HubUi.MAIN.postDelayed(this::poll, 2500);
+            return true;
         }
 
         void poll() {
             if (done || web == null || isFinishing()) return;
             polls++;
-            boolean scroll = polls > 1 && polls < 6;
+            // Keep scrolling so sites that load more as you scroll (MakerWorld, Printables) show more.
+            boolean scroll = polls > 1 && polls < 16;
             web.evaluateJavascript(EXTRACT_JS + "(" + JSONObject.quote(source.linkRegex) + "," + scroll + ")", this::onExtract);
         }
 
@@ -293,12 +327,21 @@ public class UnifiedSearchActivity extends Activity {
             if (count > 0) {
                 stableTicks = count == lastCount ? stableTicks + 1 : 0;
                 lastCount = count;
-                runJs("window.setResults(" + JSONObject.quote(source.key) + "," + sanitize(items) + ")");
-                status("ok", count);
-                if (stableTicks >= 2 || count >= 30 || timedOut) {
+                merge(items);
+                runJs("window.setResults(" + JSONObject.quote(source.key) + "," + resultsJson() + ")");
+                status("ok", found.size());
+                boolean pageDone = stableTicks >= 3 || count >= MAX_PER_SITE;
+                if (found.size() >= MAX_PER_SITE || timedOut) {
                     finish(null);
                     return;
                 }
+                if (pageDone) {
+                    if (!nextPage()) finish(null);
+                    return;
+                }
+            } else if (!found.isEmpty() && (timedOut || polls > 8)) {
+                finish(null); // a later page came back empty; keep what we have
+                return;
             } else if (timedOut) {
                 finish(sawChallenge ? "challenge" : "empty");
                 return;
@@ -321,25 +364,34 @@ public class UnifiedSearchActivity extends Activity {
             runJs("window.setStatus(" + JSONObject.quote(source.key) + "," + JSONObject.quote(state) + "," + count + ")");
         }
 
-        /** Only pass through http(s) links on this site's own domain. */
-        String sanitize(JSONArray items) {
-            JSONArray out = new JSONArray();
-            if (items == null) return out.toString();
-            for (int i = 0; i < items.length(); i++) {
+        /** Adds new results, only passing through http(s) links on this site's own domain. */
+        void merge(JSONArray items) {
+            if (items == null) return;
+            for (int i = 0; i < items.length() && found.size() < MAX_PER_SITE; i++) {
                 JSONObject it = items.optJSONObject(i);
                 if (it == null) continue;
                 String url = it.optString("url");
                 if (!isOnHost(url, source.host)) continue;
                 String img = it.optString("image");
                 if (!(img.startsWith("https://") || img.startsWith("http://"))) img = "";
+                String id = source.key + ":" + it.optString("id");
+                JSONObject old = found.get(id);
                 try {
-                    out.put(new JSONObject()
-                            .put("id", source.key + ":" + it.optString("id"))
-                            .put("url", url)
-                            .put("title", it.optString("title"))
-                            .put("image", img));
+                    if (old == null) {
+                        found.put(id, new JSONObject().put("id", id).put("url", url)
+                                .put("title", it.optString("title")).put("image", img));
+                    } else {
+                        // Pictures and titles often fill in a moment later as the page loads.
+                        if (old.optString("image").isEmpty() && !img.isEmpty()) old.put("image", img);
+                        if (it.optString("title").length() > old.optString("title").length()) old.put("title", it.optString("title"));
+                    }
                 } catch (Exception ignored) {}
             }
+        }
+
+        String resultsJson() {
+            JSONArray out = new JSONArray();
+            for (JSONObject o : found.values()) out.put(o);
             return out.toString();
         }
 
@@ -416,47 +468,4 @@ public class UnifiedSearchActivity extends Activity {
         super.onDestroy();
     }
 
-    private static String resultsPage() {
-        return "<!DOCTYPE html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'>" +
-                "<meta name='referrer' content='no-referrer'><style>" +
-                "*{box-sizing:border-box}body{margin:0;background:#121417;color:#F1F3F5;font-family:sans-serif;-webkit-tap-highlight-color:transparent}" +
-                "#status{display:flex;flex-wrap:wrap;gap:8px;padding:8px 12px 4px}" +
-                ".chip{border:0;border-radius:999px;padding:7px 12px;background:#1D2126;color:#F1F3F5;font-size:13px;display:flex;align-items:center;gap:6px}" +
-                ".chip.on{background:#F1F3F5;color:#121417}.dot{width:8px;height:8px;border-radius:4px;display:inline-block}" +
-                ".chip small{opacity:.7}" +
-                "#notes{padding:0 12px}.note{background:#1D2126;border-radius:12px;padding:12px;margin:8px 0;font-size:13px;color:#C9D0D6;display:flex;gap:10px;align-items:center}" +
-                ".note button{margin-left:auto;border:0;border-radius:10px;padding:8px 12px;background:#1AC5A2;color:#06231D;font-weight:600;font-size:13px}" +
-                "#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:10px;padding:10px 12px 24px}" +
-                ".card{background:#1D2126;border-radius:14px;overflow:hidden;display:flex;flex-direction:column}" +
-                ".card:active{opacity:.7}.thumb{width:100%;aspect-ratio:4/3;background:#2A3037;object-fit:cover;display:block}" +
-                ".meta{padding:8px 10px 10px}.title{font-size:13px;line-height:1.3;max-height:2.6em;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}" +
-                ".src{font-size:11px;margin-top:6px;display:flex;align-items:center;gap:5px;color:#9AA3AD}" +
-                "#empty{color:#9AA3AD;text-align:center;padding:40px 24px;font-size:14px}" +
-                "</style></head><body><div id='status'></div><div id='notes'></div><div id='grid'></div><div id='empty'>Searching…</div><script>" +
-                "var S={},R={},C={},filter=null,q='';" +
-                "function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e;}" +
-                "window.reset=function(query,sources){q=query;S={};R={};C={};filter=null;sources.forEach(function(s){S[s.key]={name:s.name,color:s.color,state:'loading',count:0};R[s.key]=[];});render();};" +
-                "window.setStatus=function(k,state,count){if(!S[k])return;S[k].state=state;if(count)S[k].count=count;render();};" +
-                "window.setResults=function(k,items){if(!S[k])return;R[k]=items;S[k].count=items.length;render();};" +
-                "window.retryProblems=function(){Object.keys(S).forEach(function(k){if(S[k].state=='challenge'||S[k].state=='empty'){S[k].state='loading';Hub.retry(k);}});render();};" +
-                "function label(s){switch(s.state){case 'ok':return s.count;case 'loading':return '…';case 'checking':return 'checking';case 'challenge':return 'tap to verify';case 'empty':return '0';}return '';}" +
-                "function render(){var st=document.getElementById('status');st.innerHTML='';" +
-                " var all=el('button','chip'+(filter?'':' on'),'All');all.onclick=function(){filter=null;render();};st.appendChild(all);" +
-                " Object.keys(S).forEach(function(k){var s=S[k];var c=el('button','chip'+(filter==k?' on':''));var d=el('span','dot');d.style.background=s.color;c.appendChild(d);c.appendChild(el('span',null,s.name));c.appendChild(el('small',null,label(s)));c.onclick=function(){filter=(filter==k?null:k);render();};st.appendChild(c);});" +
-                " var notes=document.getElementById('notes');notes.innerHTML='';" +
-                " Object.keys(S).forEach(function(k){var s=S[k];if(s.state!='challenge'&&s.state!='empty')return;" +
-                "  var n=el('div','note');n.appendChild(el('span',null,s.state=='challenge'?s.name+' wants to check you\\'re human first.':'No results from '+s.name+'.'));" +
-                "  var b=el('button',null,s.state=='challenge'?'Verify':'Retry');b.onclick=function(){if(s.state=='challenge')Hub.verify(k);else{S[k].state='loading';render();Hub.retry(k);}};n.appendChild(b);notes.appendChild(n);});" +
-                // Mix the sites together: first result of each, then the second of each, and so on.
-                " var keys=filter?[filter]:Object.keys(S),list=[],max=0;keys.forEach(function(k){max=Math.max(max,R[k].length);});" +
-                " for(var i=0;i<max;i++)keys.forEach(function(k){if(R[k][i])list.push([k,R[k][i]]);});" +
-                " var g=document.getElementById('grid');while(g.firstChild)g.removeChild(g.firstChild);" +
-                " list.forEach(function(p){var k=p[0],it=p[1],s=S[k],c=C[it.id];if(c&&c.dataset.t==it.title+'|'+it.image){g.appendChild(c);return;}c=el('div','card');c.dataset.t=it.title+'|'+it.image;C[it.id]=c;" +
-                "  var im=el('img','thumb');im.loading='lazy';im.referrerPolicy='no-referrer';if(it.image)im.src=it.image;im.onerror=function(){im.removeAttribute('src');};c.appendChild(im);" +
-                "  var m=el('div','meta');m.appendChild(el('div','title',it.title||'Untitled model'));var sr=el('div','src');var d=el('span','dot');d.style.background=s.color;sr.appendChild(d);sr.appendChild(el('span',null,s.name));m.appendChild(sr);c.appendChild(m);" +
-                "  c.onclick=function(){Hub.open(k,it.url);};g.appendChild(c);});" +
-                " var busy=Object.keys(S).some(function(k){return S[k].state=='loading'||S[k].state=='checking';});" +
-                " var em=document.getElementById('empty');em.style.display=list.length?'none':'block';em.textContent=busy?'Searching '+Object.keys(S).map(function(k){return S[k].name;}).join(', ')+'…':'No models found for \\u201C'+q+'\\u201D.';}" +
-                "</script></body></html>";
-    }
 }
