@@ -2,6 +2,9 @@ name: Build SliceHub APK
 
 on:
   push:
+    paths-ignore:
+      - 'preview/**'
+      - 'README.md'
   workflow_dispatch:
 
 permissions:
@@ -31,6 +34,7 @@ jobs:
           path: _out/*.apk
 
       - name: Publish a download on the Releases page
+        if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release]')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
