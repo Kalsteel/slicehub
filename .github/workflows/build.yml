@@ -1,0 +1,40 @@
+name: Build SliceHub APK
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Build the APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash overlay/tools/build.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SliceHub-APK
+          path: _out/*.apk
+
+      - name: Publish a download on the Releases page
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-${{ github.run_number }}" _out/*.apk \
+            --repo "${{ github.repository }}" \
+            --title "SliceHub build ${{ github.run_number }}" \
+            --notes "Install the .apk on a 64-bit Android phone. Slicing engine: OrcaSlicer Mobile $(cat _out/UPSTREAM_TAG.txt) (AGPL-3.0)."
