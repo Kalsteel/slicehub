@@ -2,7 +2,7 @@
 """Slices every test model with several printers' stock profiles using the OrcaSlicer command line,
 then reports print time, filament weight and layer count for each.
 
-Usage: python3 run.py <extracted AppImage dir> <models dir> <out dir>
+Usage: python3 run.py <extracted AppImage dir> <models dir> <out dir> [<profiles dir>]
 """
 import csv
 import glob
@@ -35,11 +35,13 @@ def say(*a):
 
 # ------------------------------------------------------------------ profiles
 
-res = None
-for cand in glob.glob(os.path.join(app, "**", "profiles"), recursive=True):
-    if os.path.isdir(os.path.join(cand, "BBL")):
-        res = cand
-        break
+# Profiles come from the OrcaSlicer source tree (4th argument); the AppImage packs its own copy.
+res = sys.argv[4] if len(sys.argv) > 4 else None
+if not res:
+    for cand in glob.glob(os.path.join(app, "**", "profiles"), recursive=True):
+        if os.path.isdir(os.path.join(cand, "BBL")):
+            res = cand
+            break
 if not res:
     sys.exit("no resources/profiles found in " + app)
 say("profiles:", res)
