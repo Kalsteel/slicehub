@@ -137,18 +137,31 @@ public final class PreviewGuard {
     private static void showSkipped(Activity a, long size) {
         if (a.isFinishing()) return;
         HubUi.styled(new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("Big print: 3D preview is off")
+                .setTitle("Big print: use the G-code viewer")
                 .setMessage(String.format(Locale.ROOT,
-                        "This G-code is %d MB. Building the 3D preview for it could use up the phone's memory and close SliceHub, so it's skipped.\n\n"
-                                + "Your G-code is ready: use Export to file, Share or Send to printer below.", size / MB))
-                .setPositiveButton("OK", null)
-                .setNeutralButton("Show preview anyway", (d, w) -> {
+                        "This G-code is %d MB. The slicer's built-in 3D preview could use up the phone's memory and close SliceHub, so it's skipped.\n\n"
+                                + "SliceHub's G-code viewer handles any size: layers, supports, travel, and the print time for your printer. "
+                                + "Export to file, Share and Send to printer below work as normal.", size / MB))
+                .setPositiveButton("Open G-code viewer", (d, w) -> {
+                    File g = currentGCode();
+                    if (g != null && g.isFile()) GcodePreviewActivity.open(a, g, tempName());
+                })
+                .setNegativeButton("Close", null)
+                .setNeutralButton("Try built-in preview", (d, w) -> {
                     forcedForSize = size;
                     try {
                         requestRenderIn(a.getWindow().getDecorView());
                     } catch (Throwable ignored) {}
                 })
                 .show());
+    }
+
+    private static String tempName() {
+        try {
+            return BedFragment.getTempFileName();
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     /** Finds the slicer's GL view and asks it to draw again (which builds the preview). */
@@ -183,8 +196,10 @@ public final class PreviewGuard {
                 .setMessage((have ? "SliceHub closed while drawing the 3D preview of \"" + saved.getName() + "\" (it was too big for the phone's memory). "
                         + "The slice finished and the G-code was saved.\n\n"
                         : "SliceHub closed while drawing the 3D preview (it was too big for the phone's memory).\n\n")
-                        + "From now on, prints this big skip the 3D preview automatically so you can export straight away.")
-                .setPositiveButton("OK", null);
+                        + "From now on, prints this big skip the built-in preview automatically. Use the G-code viewer instead: it handles any size.")
+                .setPositiveButton(have ? "Open in G-code viewer" : "OK", (d, w) -> {
+                    if (have) GcodePreviewActivity.open(a, saved, saved.getName());
+                });
         if (have) {
             b.setNegativeButton("Save to Files", (d, w) -> {
                 Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
