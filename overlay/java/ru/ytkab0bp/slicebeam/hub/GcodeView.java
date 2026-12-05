@@ -284,7 +284,15 @@ public class GcodeView extends View {
     protected void onDraw(Canvas canvas) {
         if (model == null) return;
         if (threeD) {
-            if (bitmap3d != null) {
+            if (bitmap3d != null && bitmapVersion == stateVersion) {
+                canvas.drawBitmap(bitmap3d, 0, 0, bitmapPaint);
+            } else if (shell != null) {
+                // While you turn, zoom or scrub, draw a lighter version straight to the screen
+                // every frame (GPU-accelerated), so the print never disappears. The full-detail
+                // picture replaces it a moment after you stop.
+                if (liveBuf == null) liveBuf = new float[4 * 8192];
+                drawScene(canvas, snapshot(), getWidth(), getHeight(), LIVE_BUDGET, false, -1, liveBuf);
+            } else if (bitmap3d != null) {
                 canvas.drawBitmap(bitmap3d, 0, 0, bitmapPaint);
             }
             return;
@@ -455,20 +463,31 @@ public class GcodeView extends View {
         return s;
     }
 
-    private final Runnable fullRender = () -> request3d(false);
+    /** Bumped on every change to what the 3D view shows; the bitmap is current when versions match. */
+    private int stateVersion, bitmapVersion = -1;
+    private float[] liveBuf;
+    private static final int LIVE_BUDGET = 90_000;
 
-    /** Redraws the 3D picture. quick = fewer lines while a finger is moving (a full redraw follows). */
+    private final Runnable fullRender = this::startFullRender;
+
+    /**
+     * Something in the 3D view changed. Redraw live right away; build the full-detail picture in the
+     * background once things settle (quick = a finger is still moving, so wait a little longer).
+     */
     private void request3d(boolean quick) {
         if (!threeD || model == null || getWidth() == 0 || getHeight() == 0) return;
-        removeCallbacks(fullRender);
-        if (quick) postDelayed(fullRender, 350);
         if (shell == null) {
             ensureShell();
             return;
         }
-        final int gen = generation.incrementAndGet();
-        final int w = getWidth(), h = getHeight();
-        final Snapshot snap = new Snapshot();
+        stateVersion++;
+        invalidate();
+        removeCallbacks(fullRender);
+        postDelayed(fullRender, quick || dragging3d ? 260 : 60);
+    }
+
+    private Snapshot snapshot() {
+        Snapshot snap = new Snapshot();
         snap.model = model;
         snap.shell = shell;
         snap.layer = layer;
@@ -480,22 +499,35 @@ public class GcodeView extends View {
         snap.zoom = zoom3d;
         snap.panX = panX3d;
         snap.panY = panY3d;
-        snap.quick = quick;
         snap.density = getResources().getDisplayMetrics().density;
+        snap.version = stateVersion;
+        return snap;
+    }
+
+    private void startFullRender() {
+        if (!threeD || shell == null || getWidth() == 0 || getHeight() == 0) return;
+        if (dragging3d) {
+            // still touching: try again shortly
+            postDelayed(fullRender, 200);
+            return;
+        }
+        final int gen = generation.incrementAndGet();
+        final int w = getWidth(), h = getHeight();
+        final Snapshot snap = snapshot();
         renderer.execute(() -> {
             if (generation.get() != gen) return;
             Bitmap b;
             try {
-                b = render(snap, w, h, gen);
+                // A fresh bitmap each time: the one on screen is never drawn into.
+                b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+                if (!drawScene(new Canvas(b), snap, w, h, Integer.MAX_VALUE, true, gen, new float[4 * 8192])) return;
             } catch (Throwable t) {
                 return;
             }
-            if (b == null) return;
             post(() -> {
-                if (generation.get() != gen) {
-                    return;
-                }
+                if (snap.version != stateVersion) return; // something changed meanwhile; live view covers it
                 bitmap3d = b;
+                bitmapVersion = snap.version;
                 invalidate();
             });
         });
@@ -504,29 +536,18 @@ public class GcodeView extends View {
     static final class Snapshot {
         GcodeModel model;
         Shell shell;
-        int layer, limit;
+        int layer, limit, version;
         GcodeModel.Layer cur;
         boolean[] visible;
         float yaw, pitch, zoom, panX, panY, density;
-        boolean quick;
     }
 
-    /** Three bitmaps in rotation: one on screen, one waiting to be shown, one being drawn. */
-    private final Bitmap[] pool = new Bitmap[3];
-    private int poolNext;
-
-    private Bitmap render(Snapshot s, int w, int h, int gen) {
+    /**
+     * Draws the 3D scene. budget = most lines to draw (lower layers are thinned out evenly to fit),
+     * gen = generation to watch for cancelling (-1 = never cancel). Returns false if cancelled.
+     */
+    private boolean drawScene(Canvas c, Snapshot s, int w, int h, int budget, boolean smooth, int gen, float[] buf) {
         GcodeModel m = s.model;
-        int idx = poolNext;
-        poolNext = (poolNext + 1) % pool.length;
-        Bitmap b = pool[idx];
-        if (b == null || b.getWidth() != w || b.getHeight() != h) {
-            b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-            pool[idx] = b;
-        }
-        b.eraseColor(Color.TRANSPARENT);
-        Canvas c = new Canvas(b);
-
         double yawR = Math.toRadians(s.yaw), pitchR = Math.toRadians(s.pitch);
         final double cos = Math.cos(yawR), sin = Math.sin(yawR), cp = Math.cos(pitchR), sp = Math.sin(pitchR);
         final float cx = (m.minX + m.maxX) / 2f, cy = (m.minY + m.maxY) / 2f;
@@ -568,7 +589,6 @@ public class GcodeView extends View {
             p.setStrokeWidth(1.2f * s.density);
             p.setAntiAlias(true);
             c.drawLines(pts, p);
-            // grid
             p.setColor(0x12FFFFFF);
             p.setStrokeWidth(1f);
             float[] g = new float[4];
@@ -585,34 +605,41 @@ public class GcodeView extends View {
         }
 
         Shell sh = s.shell;
+        GcodeModel.Layer L = s.cur;
         int lastLayer = Math.min(s.layer, m.layerCount);
         int end = sh.layerFirst[lastLayer];
-        int step = 1;
-        if (s.quick && end > 150_000) step = (int) Math.ceil(end / 150_000.0);
-        // lines a bit thicker than the layer height when zoomed in, at least ~1px
+        int curCount = L == null ? 0 : (s.limit < 0 ? L.count : Math.min(s.limit, L.count));
+        // share the line budget: current layer gets up to a third, lower layers the rest
+        int curStep = 1, step = 1;
+        if (budget != Integer.MAX_VALUE) {
+            int curBudget = Math.max(1, budget / 3);
+            if (curCount > curBudget) curStep = (int) Math.ceil(curCount / (double) curBudget);
+            int lowBudget = Math.max(1, budget - Math.min(curCount, curBudget));
+            if (end > lowBudget) step = (int) Math.ceil(end / (double) lowBudget);
+        }
         float lw = Math.max(1f, Math.min(6f * s.density, 0.45f * fscale));
         p.setStrokeWidth(lw);
-        p.setAntiAlias(!s.quick && end < 400_000);
+        p.setAntiAlias(smooth && end < 400_000);
 
-        // draw lower layers in chunks (bottom first), grouped by colour inside a chunk
+        // lower layers in chunks (bottom first), grouped by colour inside a chunk
         final int CHUNKS = 48;
-        float[] buf = new float[4 * 8192];
         int layersPer = Math.max(1, (lastLayer + CHUNKS - 1) / CHUNKS);
         for (int L0 = 0; L0 < lastLayer; L0 += layersPer) {
-            if (generation.get() != gen) return null;
+            if (gen >= 0 && generation.get() != gen) return false;
             int L1 = Math.min(lastLayer, L0 + layersPer);
-            int from = sh.layerFirst[L0], to = sh.layerFirst[L1];
-            if (from >= to) continue;
+            if (sh.layerFirst[L0] >= sh.layerFirst[L1]) continue;
             float shade = 0.5f + 0.5f * (L1 / (float) Math.max(1, m.layerCount));
             for (int k = 0; k < GcodeModel.KINDS; k++) {
                 if (!shellKind(k) || !s.visible[k]) continue;
                 p.setColor(shadeColor(GcodeModel.COLORS[k], shade));
                 int n = 0;
-                for (int L = L0; L < L1; L++) {
-                    int a = sh.layerFirst[L], bEnd = sh.layerFirst[L + 1];
+                for (int Li = L0; Li < L1; Li++) {
+                    int a = sh.layerFirst[Li], bEnd = sh.layerFirst[Li + 1];
                     if (a >= bEnd) continue;
-                    float z = m.z(L);
-                    for (int i = a; i < bEnd; i += step) {
+                    float z = m.z(Li);
+                    // thin out evenly: start each layer at an offset so dropped lines don't line up
+                    int first = step == 1 ? a : a + (Li % step);
+                    for (int i = first; i < bEnd; i += step) {
                         if (sh.kind[i] != k) continue;
                         int o = i * 4;
                         project(sh.xy[o] * GcodeModel.UNIT, sh.xy[o + 1] * GcodeModel.UNIT, z, cx, cy, cos, sin, cp, sp, fscale, ox, oy, buf, n);
@@ -629,18 +656,16 @@ public class GcodeView extends View {
         }
 
         // current layer: everything that's switched on, full colour
-        GcodeModel.Layer L = s.cur;
         if (L != null && s.layer < m.layerCount) {
             float z = m.z(s.layer);
-            int count = s.limit < 0 ? L.count : Math.min(s.limit, L.count);
-            p.setAntiAlias(!s.quick);
+            p.setAntiAlias(smooth);
             for (int k = 0; k < GcodeModel.KINDS; k++) {
                 if (!s.visible[k] || k == GcodeModel.RETRACT || k == GcodeModel.JUMP) continue;
                 boolean thin = k == GcodeModel.TRAVEL || k == GcodeModel.WIPE;
                 p.setStrokeWidth(thin ? Math.max(1f, lw / 3) : lw);
                 p.setColor(k == GcodeModel.TRAVEL ? 0xCC5C7CFF : GcodeModel.COLORS[k]);
                 int n = 0;
-                for (int i = 0; i < count; i++) {
+                for (int i = 0; i < curCount; i += curStep) {
                     if (L.kind[i] != k) continue;
                     int o = i * 4;
                     project(L.xy[o], L.xy[o + 1], z, cx, cy, cos, sin, cp, sp, fscale, ox, oy, buf, n);
@@ -653,15 +678,15 @@ public class GcodeView extends View {
                 }
                 if (n > 0) c.drawLines(buf, 0, n, p);
             }
-            if (s.limit >= 0 && count > 0) {
+            if (s.limit >= 0 && curCount > 0) {
                 float[] pt = new float[2];
-                project(L.xy[(count - 1) * 4 + 2], L.xy[(count - 1) * 4 + 3], z, cx, cy, cos, sin, cp, sp, fscale, ox, oy, pt, 0);
+                project(L.xy[(curCount - 1) * 4 + 2], L.xy[(curCount - 1) * 4 + 3], z, cx, cy, cos, sin, cp, sp, fscale, ox, oy, pt, 0);
                 Paint nd = new Paint(Paint.ANTI_ALIAS_FLAG);
                 nd.setColor(HubUi.ACCENT);
                 c.drawCircle(pt[0], pt[1], 5.5f * s.density, nd);
             }
         }
-        return generation.get() == gen ? b : null;
+        return gen < 0 || generation.get() == gen;
     }
 
     private static void project(float x, float y, float z, float cx, float cy, double cos, double sin, double cp, double sp,

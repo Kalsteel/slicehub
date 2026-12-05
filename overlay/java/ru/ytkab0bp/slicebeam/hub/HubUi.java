@@ -41,10 +41,10 @@ import ru.ytkab0bp.slicebeam.SliceBeam;
 
 /** Colours, small view helpers and the "got a file -> open it in the slicer" flow. */
 public final class HubUi {
-    public static final int BG = 0xFF07090C;
-    public static final int CARD = 0xFF141A21;
-    public static final int CARD_PRESSED = 0xFF1E262F;
-    public static final int DIALOG = 0xFF151B22;
+    public static final int BG = 0xFF10141A;
+    public static final int CARD = 0xFF1B222A;
+    public static final int CARD_PRESSED = 0xFF26303A;
+    public static final int DIALOG = 0xFF1C232B;
     public static final int TEXT = 0xFFF3F6F9;
     public static final int TEXT_DIM = 0xFF8B96A3;
     public static final int ACCENT = 0xFF2EE6C3;
