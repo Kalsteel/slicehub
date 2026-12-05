@@ -46,17 +46,28 @@ say("profiles:", res)
 
 index = {}      # vendor -> name -> json
 by_name = {}    # name -> [(vendor, json)]
-for path in glob.glob(os.path.join(res, "*", "**", "*.json"), recursive=True):
+all_json = glob.glob(os.path.join(res, "**", "*.json"), recursive=True)
+say("json files:", len(all_json), all_json[:5])
+bad = 0
+for path in all_json:
     rel = os.path.relpath(path, res)
     vendor = rel.split(os.sep)[0]
+    if rel.count(os.sep) == 0:
+        vendor = os.path.splitext(rel)[0]
     try:
-        j = json.load(open(path, encoding="utf-8"))
-    except Exception:
+        j = json.load(open(path, encoding="utf-8-sig"))
+    except Exception as e:
+        bad += 1
+        if bad <= 3:
+            say("bad json", path, e)
         continue
     if not isinstance(j, dict) or "name" not in j:
         continue
     index.setdefault(vendor, {})[j["name"]] = j
     by_name.setdefault(j["name"], []).append((vendor, j))
+say("indexed", len(by_name), "names,", bad, "unreadable; vendors:", sorted(index)[:80])
+for key in ("Geeetech", "A1 mini", "P1S", "MK4", "MINI"):
+    say(key, "machines:", sorted(n for n in by_name if key in n and "nozzle" in n)[:12])
 
 
 def find(name, vendor=None):
