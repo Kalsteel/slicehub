@@ -225,5 +225,47 @@ edit(wrapper_java, lambda t: must_sub(
     lambda m: m.group(1) + "                if (value == null) continue;\n", t,
     what="Slic3rConfigWrapper skip dropped"))
 
+# 9. Big prints: building the 3D toolpath preview of a large G-code can run the phone out of
+#    memory and close the app right after slicing, before you can export. Save every sliced
+#    G-code first, skip the preview when the file is bigger than the phone's limit (with a
+#    "Show preview anyway" option), and if a preview ever crashes, offer the saved G-code on the
+#    next start and lower the limit. See hub/PreviewGuard.java.
+PG = "ru.ytkab0bp.slicebeam.hub.PreviewGuard"
+renderer_java = main / "java" / "ru" / "ytkab0bp" / "slicebeam" / "render" / "GLRenderer.java"
+def renderer_fix(t):
+    t = must_sub(r'(    private void initViewer\(\) \{\n        if \(gcodeResult == null\) return;\n)',
+                 lambda m: m.group(1) + f"        if (!{PG}.allowPreview(glView.getContext())) return;\n", t,
+                 what="GLRenderer.initViewer")
+    t = must_sub(r'(\n(\s*)viewer\.render\(viewMatrix, projectionMatrix\);\n)',
+                 lambda m: m.group(1) + m.group(2) + f"{PG}.rendered();\n", t,
+                 what="GLRenderer viewer.render")
+    return t
+edit(renderer_java, renderer_fix)
+
+edit(main / "java" / "ru" / "ytkab0bp" / "slicebeam" / "fragment" / "BedFragment.java", lambda t: must_sub(
+    r'(\n(\s*)SliceBeam\.PENDING_CALIB_MODE = 0; // consume the calibration after one slice\n)',
+    lambda m: m.group(1) + m.group(2) + f"if (gCodeResult != null) {PG}.saveSliced(gcode, gCodeResult.getRecommendedName());\n", t,
+    what="BedFragment slice finished"))
+
+def main_activity_fix(t):
+    t = must_sub(r'(\n(\s*)super\.onActivityResult\(requestCode, resultCode, data\);\n)',
+                 lambda m: m.group(1) + m.group(2) + f"if ({PG}.onActivityResult(this, requestCode, resultCode, data)) return;\n", t,
+                 what="MainActivity.onActivityResult")
+    t = must_sub(r'(\n            activeInstance = this;\n)',
+                 lambda m: m.group(1) + f"            ru.ytkab0bp.slicebeam.hub.HubUi.MAIN.postDelayed(() -> {{ if (!isFinishing()) {PG}.checkAfterCrash(this); }}, 800);\n", t,
+                 what="MainActivity activeInstance")
+    return t
+edit(main / "java" / "ru" / "ytkab0bp" / "slicebeam" / "MainActivity.java", main_activity_fix)
+
+def hub_activity_fix(t):
+    t = must_sub(r'(\n        setContentView\(root\);\n)',
+                 lambda m: "\n        HubUi.MAIN.postDelayed(() -> { if (!isFinishing()) PreviewGuard.checkAfterCrash(this); }, 600);" + m.group(1), t,
+                 what="HubActivity setContentView")
+    t = must_sub(r'(\n        super\.onActivityResult\(requestCode, resultCode, data\);\n)',
+                 lambda m: m.group(1) + "        if (PreviewGuard.onActivityResult(this, requestCode, resultCode, data)) return;\n", t,
+                 what="HubActivity.onActivityResult")
+    return t
+edit(dst / "HubActivity.java", hub_activity_fix)
+
 shutil.copy2(overlay / "slicehub.keystore", app / "slicehub.keystore")
 print("SliceHub changes applied.")
