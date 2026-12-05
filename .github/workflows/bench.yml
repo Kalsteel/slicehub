@@ -10,7 +10,7 @@ jobs:
       - env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           gh release view --repo SoftFever/OrcaSlicer --json tagName,assets -q '.tagName, .assets[].name'
-          gh release download --repo SoftFever/OrcaSlicer --pattern '*Ubuntu2404*.AppImage' -O orca.AppImage
+          gh release download --repo SoftFever/OrcaSlicer --pattern 'OrcaSlicer_Linux_AppImage_Ubuntu2404_V*.AppImage' -O orca.AppImage
           chmod +x orca.AppImage && ./orca.AppImage --appimage-extract >/dev/null
       - run: python3 bench/models.py models && python3 bench/run.py squashfs-root models out
       - if: always()
