@@ -38,6 +38,16 @@
   .skel .line { height: 11px; border-radius: 6px; margin: 4px 0 7px; }
   .skel .line.s { width: 60%; }
   @keyframes sh { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+  #times { display: flex; align-items: center; gap: 7px; overflow-x: auto; padding: 0 14px 10px; margin: -2px -14px 0; scrollbar-width: none; }
+  #times::-webkit-scrollbar { display: none; }
+  #times .lbl { flex: none; font-size: 12.5px; font-weight: 700; color: var(--dim); margin-right: 2px; }
+  .tchip { flex: none; padding: 7px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 700; color: var(--dim);
+    background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+  .tchip.on { color: #0b0f14; background: var(--accent, #2ee6c3); box-shadow: none; }
+  .time { position: absolute; right: 8px; bottom: 8px; padding: 5px 9px; border-radius: 999px; font-size: 12px; font-weight: 800;
+    color: #0b0f14; background: var(--accent, #2ee6c3); box-shadow: 0 4px 12px rgba(0, 0, 0, .35); }
+  .time.unk { color: #fff; background: rgba(8, 11, 15, .72); font-weight: 700; }
+  .sub { margin-top: 5px; font-size: 11.5px; color: var(--dim); line-height: 1.35; }
   #empty { text-align: center; color: var(--dim); padding: 50px 20px; font-size: 14px; }
   #empty b { display: block; color: var(--text); font-size: 16px; margin-bottom: 6px; }
 </style>
@@ -45,21 +55,27 @@
 <body>
 <div id="wrap">
   <div id="chips"></div>
+  <div id="times"></div>
   <div id="notes"></div>
   <div id="grid"></div>
   <div id="empty" hidden></div>
 </div>
 <script>
-var S = {}, R = {}, C = {}, filter = null, q = '';
+var S = {}, R = {}, C = {}, filter = null, q = '', limit = 0, limits = [0], P = {}, showUntimed = false;
+// Sites whose results come with a print time when a limit is on.
+var TIMED = {makerworld: true};
 function el(t, c, x) { var e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; }
 
-window.reset = function (query, sources) {
-  q = query; S = {}; R = {}; C = {}; filter = null;
+window.reset = function (query, sources, lim, lims) {
+  q = query; S = {}; R = {}; C = {}; P = {}; filter = null; showUntimed = false;
+  delete document.getElementById('times').dataset.scrolled;
+  limit = lim || 0; if (lims) limits = lims;
   sources.forEach(function (s) { S[s.key] = {name: s.name, color: s.color, state: 'loading', count: 0}; R[s.key] = []; });
   render();
 };
 window.setStatus = function (k, state, count) { if (!S[k]) return; S[k].state = state; if (count) S[k].count = count; render(); };
 window.setResults = function (k, items) { if (!S[k]) return; R[k] = items; S[k].count = items.length; render(); };
+window.setProgress = function (k, checked, total, over) { P[k] = {checked: checked, total: total, over: over}; render(); };
 window.retryProblems = function () {
   Object.keys(S).forEach(function (k) { if (S[k].state === 'challenge' || S[k].state === 'empty') { S[k].state = 'loading'; Hub.retry(k); } });
   render();
@@ -77,10 +93,12 @@ function chip(label, color, count, on, spinning, onclick) {
   return c;
 }
 
+function mins(m) { return m < 1 ? '<1' : String(Math.round(m)); }
+
 function card(k, it) {
-  var s = S[k], c = C[it.id];
-  if (c && c.dataset.t === it.title + '|' + it.image) return c;
-  c = el('div', 'card'); c.dataset.t = it.title + '|' + it.image; C[it.id] = c;
+  var s = S[k], c = C[it.id], sig = it.title + '|' + it.image + '|' + (it.est || '') + '|' + limit;
+  if (c && c.dataset.t === sig) return c;
+  c = el('div', 'card'); c.dataset.t = sig; C[it.id] = c;
   var th = el('div', 'thumb');
   var im = el('img'); im.loading = 'lazy'; im.referrerPolicy = 'no-referrer'; im.alt = '';
   im.onload = function () { im.classList.add('ok'); };
@@ -88,8 +106,16 @@ function card(k, it) {
   if (it.image) im.src = it.image;
   th.appendChild(im);
   var b = el('span', 'badge'); var i = el('i'); i.style.background = s.color; b.appendChild(i); b.appendChild(el('span', null, s.name)); th.appendChild(b);
+  if (it.est != null) th.appendChild(el('span', 'time', '≈ ' + mins(it.est) + ' min'));
+  else if (limit) th.appendChild(el('span', 'time unk', 'Time unknown'));
   c.appendChild(th);
-  var m = el('div', 'meta'); m.appendChild(el('div', 'title', it.title || 'Untitled model')); c.appendChild(m);
+  var m = el('div', 'meta'); m.appendChild(el('div', 'title', it.title || 'Untitled model'));
+  if (it.est != null) {
+    var bits = 'M1 Mini estimate · ' + (it.printer || 'site') + ' ' + mins(it.site) + ' min';
+    if (it.g) bits += ' · ' + it.g + ' g';
+    m.appendChild(el('div', 'sub', bits));
+  } else if (limit) m.appendChild(el('div', 'sub', 'This site doesn’t list print times. Slice it to check.'));
+  c.appendChild(m);
   c.onclick = function () { Hub.open(k, it.url); };
   return c;
 }
@@ -112,7 +138,38 @@ function render() {
     chips.appendChild(chip(s.name, s.color, s.state === 'challenge' ? '!' : s.count, filter === k, busy(s), function () { filter = filter === k ? null : k; render(); }));
   });
 
+  var times = document.getElementById('times'), sx = times.scrollLeft; times.innerHTML = '';
+  times.appendChild(el('span', 'lbl', 'Print time'));
+  limits.forEach(function (l) {
+    var t = el('button', 'tchip' + (l === limit ? ' on' : ''), l ? '≤ ' + l + ' min' : 'Any');
+    t.onclick = function () { if (l !== limit) Hub.setLimit(l); };
+    times.appendChild(t);
+    if (l === limit && l && !times.dataset.scrolled) { times.dataset.scrolled = '1'; setTimeout(function () { t.scrollIntoView({inline: 'center', block: 'nearest'}); }, 0); }
+  });
+
+  times.scrollLeft = sx;
+
   var notes = document.getElementById('notes'); notes.innerHTML = '';
+  if (limit) {
+    var untimed = keys.filter(function (k) { return !TIMED[k]; }), hidden = 0;
+    untimed.forEach(function (k) { hidden += R[k].length; });
+    var tn = el('div', 'note muted');
+    var txt = 'Showing prints that take about ' + limit + ' min or less on a Geeetech M1 Mini, estimated from MakerWorld’s print time and weight. Slice a model for its exact time.';
+    var p = P.makerworld;
+    if (p && p.total && p.checked < p.total) txt += ' Checking ' + p.checked + ' of ' + p.total + '…';
+    else if (p && p.over) txt += ' ' + p.over + ' longer prints hidden.';
+    tn.appendChild(el('span', null, txt));
+    notes.appendChild(tn);
+    if (untimed.length && (hidden || showUntimed)) {
+      var un = el('div', 'note muted');
+      var names = untimed.map(function (k) { return S[k].name; }).join(' and ');
+      un.appendChild(el('span', null, showUntimed ? names + ' results are shown with time unknown.'
+        : names + ' don’t list print times, so ' + hidden + (hidden === 1 ? ' result is' : ' results are') + ' hidden.'));
+      var sb = el('button', 'ghost sm', showUntimed ? 'Hide' : 'Show');
+      sb.onclick = function () { showUntimed = !showUntimed; render(); };
+      un.appendChild(sb); notes.appendChild(un);
+    }
+  }
   keys.forEach(function (k) {
     var s = S[k];
     if (s.state !== 'challenge' && s.state !== 'empty') return;
@@ -123,7 +180,7 @@ function render() {
     n.appendChild(b); notes.appendChild(n);
   });
 
-  var show = filter ? [filter] : keys, list = [], max = 0;
+  var show = (filter ? [filter] : keys).filter(function (k) { return !limit || TIMED[k] || showUntimed || filter === k; }), list = [], max = 0;
   show.forEach(function (k) { max = Math.max(max, R[k].length); });
   for (var i = 0; i < max; i++) show.forEach(function (k) { if (R[k][i]) list.push([k, R[k][i]]); });
 
@@ -136,8 +193,13 @@ function render() {
   var em = document.getElementById('empty');
   em.hidden = list.length > 0 || stillLoading;
   em.innerHTML = '';
-  em.appendChild(el('b', null, 'No models found'));
-  em.appendChild(el('span', null, 'Nothing for “' + q + '”. Try a shorter or different word.'));
+  if (limit) {
+    em.appendChild(el('b', null, 'No quick prints found'));
+    em.appendChild(el('span', null, 'Nothing for “' + q + '” that prints in about ' + limit + ' min on the M1 Mini. Try a longer time or a different word.'));
+  } else {
+    em.appendChild(el('b', null, 'No models found'));
+    em.appendChild(el('span', null, 'Nothing for “' + q + '”. Try a shorter or different word.'));
+  }
 }
 </script>
 </body>
