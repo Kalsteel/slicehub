@@ -6,7 +6,7 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y xvfb libgtk-3-0 libwebkit2gtk-4.1-0 libegl1 libgl1 libgstreamer1.0-0 libgstreamer-plugins-base1.0-0
+      - run: sudo apt-get update && sudo apt-get install -y xvfb libgtk-3-0 libwebkit2gtk-4.1-0 libegl1 libgl1 libopengl0 libglu1-mesa libglx-mesa0 libgstreamer1.0-0 libgstreamer-plugins-base1.0-0
       - env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           TAG=$(gh release view --repo SoftFever/OrcaSlicer --json tagName -q .tagName)
@@ -15,7 +15,6 @@ jobs:
           chmod +x orca.AppImage && ./orca.AppImage --appimage-extract >/dev/null
           git clone --depth 1 --branch "$TAG" --filter=blob:none --sparse https://github.com/SoftFever/OrcaSlicer orca-src
           git -C orca-src sparse-checkout set resources/profiles
-          ls orca-src/resources/profiles | head -50
       - run: python3 bench/models.py models && python3 bench/run.py squashfs-root models out orca-src/resources/profiles
       - if: always()
         uses: actions/upload-artifact@v4
