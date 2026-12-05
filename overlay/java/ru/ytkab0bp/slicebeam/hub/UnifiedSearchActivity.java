@@ -125,6 +125,22 @@ public class UnifiedSearchActivity extends Activity {
     private boolean resultsReady;
     private final List<String> pendingJs = new ArrayList<>();
     private boolean needsRetryOnResume;
+    /** Print-time limit in minutes on the class printer (Geeetech M1 Mini); 0 = any time. */
+    private int timeLimit;
+    private String mwTimeJs;
+
+    private static final String PREFS = "slicehub_search";
+    private static final String PREF_LIMIT = "time_limit";
+    /** Choices offered on the results page. */
+    static final int[] LIMITS = {0, 5, 10, 15, 20, 30, 45, 60};
+
+    /**
+     * MakerWorld's own time filter is in its printers' minutes. The M1 Mini can be as fast as 0.7x
+     * a Bambu time on thin prints, so ask for a bit more than the limit and let the estimate decide.
+     */
+    static int siteMaxFor(int limit) {
+        return (int) Math.ceil(limit * 1.5) + 1;
+    }
 
     public static void open(Context ctx, String query) {
         ctx.startActivity(new Intent(ctx, UnifiedSearchActivity.class).putExtra(EXTRA_QUERY, query));
@@ -212,6 +228,15 @@ public class UnifiedSearchActivity extends Activity {
         root.addView(stack, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         setContentView(root);
+        timeLimit = getSharedPreferences(PREFS, MODE_PRIVATE).getInt(PREF_LIMIT, 0);
+        try (java.io.InputStream in = getAssets().open("hub/mwtime.js")) {
+            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            for (int n; (n = in.read(buf)) > 0; ) bo.write(buf, 0, n);
+            mwTimeJs = bo.toString("UTF-8");
+        } catch (Exception e) {
+            mwTimeJs = null;
+        }
         results.loadUrl("file:///android_asset/hub/results.html");
         startSearch();
     }
@@ -229,7 +254,9 @@ public class UnifiedSearchActivity extends Activity {
                         .put("color", String.format(Locale.ROOT, "#%06X", s.color & 0xFFFFFF)));
             } catch (Exception ignored) {}
         }
-        runJs("window.reset(" + JSONObject.quote(q) + "," + sources + ")");
+        JSONArray limits = new JSONArray();
+        for (int l : LIMITS) limits.put(l);
+        runJs("window.reset(" + JSONObject.quote(q) + "," + sources + "," + timeLimit + "," + limits + ")");
         for (Source s : SOURCES) startSource(s, q);
     }
 
@@ -260,9 +287,17 @@ public class UnifiedSearchActivity extends Activity {
         /** Every result found so far for this site, in page order, without duplicates. */
         final java.util.LinkedHashMap<String, JSONObject> found = new java.util.LinkedHashMap<>();
 
+        /** MakerWorld with a time limit: results come from its API with an M1 Mini estimate each. */
+        final boolean timed;
+        boolean timedStarted;
+        int restarts;
+        String lastTimedOut = "", lastProgress = "";
+        int lastStatusCount = -1;
+
         SiteSearch(Source source, String query) {
             this.source = source;
             this.query = query;
+            this.timed = timeLimit > 0 && "makerworld".equals(source.key) && mwTimeJs != null;
         }
 
         @SuppressLint("SetJavaScriptEnabled")
@@ -286,7 +321,9 @@ public class UnifiedSearchActivity extends Activity {
             hiddenHost.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             status("loading", 0);
             startedAt = System.currentTimeMillis();
-            web.loadUrl(source.urlFor(query, page));
+            String url = source.urlFor(query, page);
+            if (timed) url += "&print_duration=1%2C" + siteMaxFor(timeLimit);
+            web.loadUrl(url);
             HubUi.MAIN.postDelayed(this::poll, 2500);
         }
 
@@ -304,6 +341,10 @@ public class UnifiedSearchActivity extends Activity {
 
         void poll() {
             if (done || web == null || isFinishing()) return;
+            if (timed) {
+                pollTimed();
+                return;
+            }
             polls++;
             // Keep scrolling so sites that load more as you scroll (MakerWorld, Printables) show more.
             boolean scroll = polls > 1 && polls < 16;
@@ -349,6 +390,94 @@ public class UnifiedSearchActivity extends Activity {
                 status(challenge ? "checking" : "loading", 0);
             }
             HubUi.MAIN.postDelayed(this::poll, POLL_MS);
+        }
+
+        /** Starts the estimate job inside the MakerWorld page, then reads its progress. */
+        void pollTimed() {
+            polls++;
+            String start = timedStarted ? "" :
+                    mwTimeJs + ";window.__hubStart(" + JSONObject.quote(query) + "," + siteMaxFor(timeLimit) + ");";
+            timedStarted = true;
+            web.evaluateJavascript("(function(){" + start + "return window.__hubRead?window.__hubRead():null;})()", this::onTimed);
+        }
+
+        void onTimed(String json) {
+            if (done || web == null) return;
+            boolean timedOut = System.currentTimeMillis() - startedAt > SITE_TIMEOUT_MS + 30000;
+            JSONObject o = null;
+            try {
+                if (json != null && !json.equals("null")) o = new JSONObject(json);
+            } catch (Exception ignored) {}
+            if (o == null) {
+                // The page reloaded under us (or isn't ready yet): start the job again.
+                timedStarted = false;
+                if (++restarts > 6 || timedOut) {
+                    finish("empty");
+                    return;
+                }
+                HubUi.MAIN.postDelayed(this::poll, POLL_MS);
+                return;
+            }
+            if (o.optBoolean("challenge")) sawChallenge = true;
+            JSONArray items = o.optJSONArray("items");
+            int checked = o.optInt("checked"), total = o.optInt("total");
+            JSONArray out = new JSONArray();
+            int over = 0;
+            if (items != null) {
+                // Keep MakerWorld's own order (best match first).
+                java.util.List<JSONObject> list = new java.util.ArrayList<>();
+                for (int i = 0; i < items.length(); i++) {
+                    JSONObject it = items.optJSONObject(i);
+                    if (it != null) list.add(it);
+                }
+                java.util.Collections.sort(list, (a, b) -> Integer.compare(a.optInt("rank"), b.optInt("rank")));
+                for (JSONObject it : list) {
+                    String url = it.optString("url");
+                    if (!isOnHost(url, source.host)) continue;
+                    JSONObject est = it.optJSONObject("est");
+                    if (est == null || est.optDouble("m", 1e9) > timeLimit) {
+                        over++;
+                        continue;
+                    }
+                    String img = it.optString("image");
+                    if (!(img.startsWith("https://") || img.startsWith("http://"))) img = "";
+                    try {
+                        out.put(new JSONObject().put("id", source.key + ":" + it.optString("id")).put("url", url)
+                                .put("title", it.optString("title")).put("image", img)
+                                .put("est", est.optDouble("m")).put("site", est.optDouble("site"))
+                                .put("g", est.optInt("g")).put("printer", est.optString("printer")));
+                    } catch (Exception ignored) {}
+                }
+            }
+            String outJson = out.toString(), progress = checked + "," + total + "," + over;
+            if (!outJson.equals(lastTimedOut)) {
+                lastTimedOut = outJson;
+                runJs("window.setResults(" + JSONObject.quote(source.key) + "," + outJson + ")");
+            }
+            if (!progress.equals(lastProgress)) {
+                lastProgress = progress;
+                runJs("window.setProgress(" + JSONObject.quote(source.key) + "," + progress + ")");
+            }
+            boolean jobDone = o.optBoolean("done");
+            if (jobDone) {
+                String err = o.optString("err");
+                if (total == 0 && (sawChallenge || !err.isEmpty())) finish(sawChallenge ? "challenge" : "empty");
+                else {
+                    status("ok", out.length());
+                    finish(null);
+                }
+                return;
+            }
+            if (timedOut) {
+                status("ok", out.length());
+                finish(null);
+                return;
+            }
+            if (out.length() > 0 && out.length() != lastStatusCount) {
+                lastStatusCount = out.length();
+                status("checking", out.length());
+            }
+            HubUi.MAIN.postDelayed(this::poll, 700);
         }
 
         void finish(String problem) {
@@ -438,6 +567,19 @@ public class UnifiedSearchActivity extends Activity {
             String q = search.getText().toString().trim();
             needsRetryOnResume = true;
             HubUi.MAIN.post(() -> HubBrowserActivity.open(UnifiedSearchActivity.this, s.urlFor(q), s.name));
+        }
+
+        /** Sets the print-time limit (minutes on the class printer, 0 = any) and searches again. */
+        @JavascriptInterface
+        public void setLimit(int minutes) {
+            boolean ok = false;
+            for (int l : LIMITS) ok |= l == minutes;
+            if (!ok) return;
+            HubUi.MAIN.post(() -> {
+                timeLimit = minutes;
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit().putInt(PREF_LIMIT, minutes).apply();
+                startSearch();
+            });
         }
 
         @JavascriptInterface
