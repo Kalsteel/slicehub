@@ -9,10 +9,14 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y xvfb libgtk-3-0 libwebkit2gtk-4.1-0 libegl1 libgl1 libgstreamer1.0-0 libgstreamer-plugins-base1.0-0
       - env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          gh release view --repo SoftFever/OrcaSlicer --json tagName,assets -q '.tagName, .assets[].name'
-          gh release download --repo SoftFever/OrcaSlicer --pattern 'OrcaSlicer_Linux_AppImage_Ubuntu2404_V*.AppImage' -O orca.AppImage
+          TAG=$(gh release view --repo SoftFever/OrcaSlicer --json tagName -q .tagName)
+          echo "OrcaSlicer $TAG"
+          gh release download "$TAG" --repo SoftFever/OrcaSlicer --pattern 'OrcaSlicer_Linux_AppImage_Ubuntu2404_V*.AppImage' -O orca.AppImage
           chmod +x orca.AppImage && ./orca.AppImage --appimage-extract >/dev/null
-      - run: python3 bench/models.py models && python3 bench/run.py squashfs-root models out
+          git clone --depth 1 --branch "$TAG" --filter=blob:none --sparse https://github.com/SoftFever/OrcaSlicer orca-src
+          git -C orca-src sparse-checkout set resources/profiles
+          ls orca-src/resources/profiles | head -50
+      - run: python3 bench/models.py models && python3 bench/run.py squashfs-root models out orca-src/resources/profiles
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: bench, path: out }
