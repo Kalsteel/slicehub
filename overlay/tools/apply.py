@@ -88,7 +88,30 @@ HUB_ACTIVITIES = '''<activity android:name=".SetupActivity" android:exported="tr
             android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
             android:windowSoftInputMode="adjustResize"
-            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>'''
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
+        <activity
+            android:name=".hub.GcodePreviewActivity"
+            android:label="G-code viewer"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+            <intent-filter android:label="View in SliceHub">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="text/x-gcode" />
+                <data android:mimeType="text/x.gcode" />
+                <data android:mimeType="application/x-gcode" />
+            </intent-filter>
+            <intent-filter android:label="View in SliceHub">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/x-gcode" />
+                <data android:mimeType="text/x.gcode" />
+                <data android:mimeType="application/x-gcode" />
+            </intent-filter>
+        </activity>'''
 
 edit(main / "AndroidManifest.xml", lambda t: must_sub(
     r'<activity\s+android:name="\.SetupActivity"\s+android:exported="true"\s*>\s*<intent-filter>\s*'
@@ -266,6 +289,44 @@ def hub_activity_fix(t):
                  what="HubActivity.onActivityResult")
     return t
 edit(dst / "HubActivity.java", hub_activity_fix)
+
+# 10. G-code viewer (hub/GcodePreviewActivity): opened from the home screen, from the slicer's
+#     Slice menu, and from the big-print / crash dialogs (see PreviewGuard).
+def add_string(path, name, value):
+    edit(path, lambda t: must_sub(r'</resources>\s*$', f'    <string name="{name}">{value}</string>\n</resources>\n', t, what=f"{path.name} </resources>"))
+add_string(main / "res" / "values" / "strings.xml", "MenuSliceGcodeViewer", "G-code viewer")
+if ru.exists():
+    add_string(ru, "MenuSliceGcodeViewer", "Просмотр G-code")
+
+edit(main / "java" / "ru" / "ytkab0bp" / "slicebeam" / "components" / "bed_menu" / "SliceMenu.java", lambda t: must_sub(
+    r'(\n(\s*)new BedMenuItem\(R\.string\.MenuSliceShare,)',
+    lambda m: "\n" + m.group(2) + "new BedMenuItem(R.string.MenuSliceGcodeViewer, R.drawable.square_stack_up_outline_28).onClick(v -> "
+              "ru.ytkab0bp.slicebeam.hub.GcodePreviewActivity.open(v.getContext(), BedFragment.getTempGCodePath(), BedFragment.getTempFileName()))," + m.group(1), t,
+    what="SliceMenu share item"))
+
+hub_assets = main / "assets" / "hub"
+edit(hub_assets / "home.html", lambda t: must_sub(
+    r'(<b>Slicer</b><small>Printer, plate &amp; G-code</small>\n      </button>\n)',
+    lambda m: m.group(1) +
+    '      <button class="act wide" onclick="App.viewGcode()">\n'
+    '        <span class="act-ico a5"><svg viewBox="0 0 24 24"><path d="M4 17.5l8 3.5 8-3.5"/><path d="M4 13.5l8 3.5 8-3.5"/><path d="M12 3l8 3.5-8 3.5-8-3.5z"/></svg></span>\n'
+    '        <span class="wide-txt"><b>G-code viewer</b><small>Layers, supports &amp; print time · any file size</small></span>\n'
+    '        <svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>\n'
+    '      </button>\n', t, what="home.html Slicer action"))
+edit(hub_assets / "ui.css", lambda t: must_sub(
+    r'(\.a4 \{[^}]*\}\n)',
+    lambda m: m.group(1) +
+    ".a5 { background: rgba(255, 92, 138, .14); color: #ff7aa2; }\n"
+    ".act.wide { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 13px; }\n"
+    ".act.wide .wide-txt { display: flex; flex-direction: column; gap: 3px; flex: 1; text-align: left; }\n"
+    ".act.wide .wide-txt b { margin-top: 0; }\n"
+    ".act.wide .chev { width: 18px; height: 18px; flex: none; opacity: .55; }\n", t, what="ui.css .a4"))
+
+edit(dst / "HubActivity.java", lambda t: must_sub(
+    r'(\n        @JavascriptInterface\n        public void clearSignIns\(\) \{)',
+    lambda m: "\n        @JavascriptInterface\n        public void viewGcode() {\n"
+              "            HubUi.MAIN.post(() -> GcodePreviewActivity.choose(HubActivity.this));\n        }\n" + m.group(1), t,
+    what="HubActivity bridge"))
 
 shutil.copy2(overlay / "slicehub.keystore", app / "slicehub.keystore")
 print("SliceHub changes applied.")
